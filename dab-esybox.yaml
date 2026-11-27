@@ -12,6 +12,8 @@ substitutions:
 esphome:
   name: dab-esybox
   friendly_name: DAB Esybox
+  includes:
+    - dab_esybox.h # enum labels from the pump's params definition
 
 esp32:
   board: esp32-s3-devkitc-1 # ESP32-S3-DevKitC-1 WROOM-1-N16R8
@@ -25,6 +27,13 @@ psram:
 
 logger:
   level: DEBUG
+  logs: # ~80 entities refresh every 8 s; keep their state logs quiet
+    sensor: INFO
+    text_sensor: INFO
+    select: INFO
+    switch: INFO
+    number: INFO
+    datetime: INFO
 
 wifi:
   ssid: !secret wifi_ssid
@@ -53,6 +62,10 @@ globals:
     type: std::string
     restore_value: false
     initial_value: '""'
+  - id: sleep_start_s # SleepModeStartTime, seconds after midnight
+    type: int
+    restore_value: false
+    initial_value: '-1'
 
 esp32_ble_tracker:
 
@@ -116,15 +129,38 @@ script:
           // getparams/<serial> may nest values under the serial key
           if (d[id(esybox_serial)].is<JsonObject>()) d = d[id(esybox_serial)].as<JsonObject>();
 
+          // Pump sends "h" (hidden) or "d" (disabled) for inactive values: show those as unknown.
           auto num = [&](const char *k, sensor::Sensor *s) {
-            if (d[k].is<float>() || d[k].is<int>()) s->publish_state(d[k].as<float>());
+            JsonVariant v = d[k];
+            if (v.is<float>()) s->publish_state(v.as<float>());
+            else if (v.is<const char*>()) s->publish_state(NAN);
           };
           auto txt = [&](const char *k, text_sensor::TextSensor *s) {
             if (!d[k].is<const char*>()) return;
             std::string v = d[k].as<std::string>();
-            if (!v.empty() && v != "h" && v != "d") s->publish_state(v);
+            if (v != "h" && v != "d") s->publish_state(v);
           };
+          auto lbl = [&](const char *k, text_sensor::TextSensor *s) {
+            if (d[k].is<int>()) s->publish_state(esybox::label(k, d[k].as<int>()));
+          };
+          auto sel = [&](const char *k, select::Select *s) {
+            if (d[k].is<int>()) s->publish_state(esybox::label(k, d[k].as<int>()));
+          };
+          auto flag = [&](const char *k, switch_::Switch *s) {
+            if (d[k].is<int>()) s->publish_state(d[k].as<int>() == 1);
+          };
+          auto tenths = [&](const char *k, number::Number *n) {
+            if (d[k].is<int>()) n->publish_state(d[k].as<int>() / 10.0f);
+          };
+          auto minutes = [&](const char *k, number::Number *n) {
+            if (d[k].is<int>()) n->publish_state(d[k].as<int>() / 60.0f);
+          };
+          if (!d["VP_PressureBar"].is<JsonVariant>()) {
+            txt("style", id(esy_style));
+            return;
+          }
 
+          // Sensors
           num("VP_PressureBar", id(esy_pressure));
           num("VF_FlowLiter", id(esy_flow));
           num("RS_RotatingSpeed", id(esy_speed));
@@ -133,16 +169,77 @@ script:
           num("SV_SupplyVoltage", id(esy_voltage));
           num("TE_HeatsinkTemperatureC", id(esy_heatsink));
           num("FCt_Total_Delivered_Flow_mc", id(esy_total_flow));
+          num("FCp_Partial_Delivered_Flow_mc", id(esy_partial_flow));
           num("TotalEnergy", id(esy_total_energy));
-          num("PumpStatus", id(esy_pump_status));
-          num("LatestError", id(esy_latest_error));
+          num("PartialEnergy", id(esy_partial_energy));
+          num("Actual_Period_Flow_Counter", id(esy_month_flow));
+          num("Last_Period_Flow_Counter", id(esy_last_month_flow));
+          num("Actual_Period_Energy_Counter", id(esy_month_energy));
+          num("Last_Period_Energy_Counter", id(esy_last_month_energy));
           num("StartNumber", id(esy_starts));
-          if (d["SP_SetpointPressureBar"].is<int>()) id(esy_setpoint).publish_state(d["SP_SetpointPressureBar"].as<int>() / 10.0f);
+          num("Saving", id(esy_saving));
+          num("SO_PowerOnSeconds", id(esy_power_on_time));
+          num("SO_PumpRunSeconds", id(esy_run_time));
+          num("PowerShowerPressureBar", id(esy_ps_pressure));
+          num("SleepModePressureBar", id(esy_sm_pressure));
+          num("PowerShowerCountdown", id(esy_ps_remaining));
+          num("SleepModeCountdown", id(esy_sm_remaining));
+          lbl("PumpStatus", id(esy_pump_status));
+          lbl("SystemStatus", id(esy_system_status));
 
+          // Controls
+          tenths("SP_SetpointPressureBar", id(esy_setpoint));
+          tenths("RP_PressureFallToRestartBar", id(esy_restart_pressure));
+          minutes("PowerShowerDuration", id(esy_ps_duration));
+          minutes("SleepModeDuration", id(esy_sm_duration));
+          sel("PowerShowerBoost", id(esy_ps_boost));
+          sel("SleepModeReduction", id(esy_sm_reduction));
+          sel("PumpDisable", id(esy_pump_disable));
+          flag("SleepModeEnable", id(esy_sleep_mode));
+          id(esy_power_shower).publish_state(d["PowerShowerCountdown"].is<int>());
+          if (d["SleepModeStartTime"].is<int>()) id(sleep_start_s) = d["SleepModeStartTime"].as<int>();
+
+          // Diagnostics
+          lbl("LatestError", id(esy_latest_error));
+          lbl("AE_AntiLock", id(esy_ae));
+          lbl("AF_AntiFreeze", id(esy_af));
+          lbl("AY_AntiCycling", id(esy_ay));
+          lbl("IC_InverterConfig", id(esy_ic));
+          lbl("NC_ActiveContemporaryInverters", id(esy_nc));
+          lbl("I1_Input1Function", id(esy_i1));
+          lbl("I2_Input2Function", id(esy_i2));
+          lbl("I3_Input3Function", id(esy_i3));
+          lbl("I4_Input4Function", id(esy_i4));
+          lbl("O1_Output1Function", id(esy_o1));
+          lbl("O2_Output2Function", id(esy_o2));
+          lbl("GI_IntegralGainRigidPlant", id(esy_gi));
+          lbl("GP_ProportionalGainRigidPlant", id(esy_gp));
+          lbl("LA_Language", id(esy_la));
+          lbl("MS_MeasureSystem", id(esy_ms));
+          lbl("OD_PlantType", id(esy_od));
+          lbl("PR_RemotePressureSensor", id(esy_pr));
+          lbl("ProductType", id(esy_product_type));
+          lbl("FirmwareStatus", id(esy_fw_status));
+          lbl("UpdateResult", id(esy_update_result));
+          num("RM_MaximumSpeed", id(esy_rm));
+          num("T2_SwitchOffDelay", id(esy_t2));
+          num("TB_DryRunDetectTime", id(esy_tb));
+          num("ET_ExchangeTime", id(esy_et));
+          num("SampleRate", id(esy_sample_rate));
+          num("SignLevel", id(esy_signal));
+          num("WSstatus", id(esy_ws_status));
+          num("RiFiCoEnable", id(esy_rifico));
+          num("MemFree", id(esy_mem_free));
+          num("RamUsed", id(esy_ram_used));
+          num("RamUsedMax", id(esy_ram_used_max));
+          num("UpTime", id(esy_uptime));
           txt("ProductSerialNumber", id(esy_serial));
           txt("LvVersion", id(esy_lv_version));
           txt("HvVersion", id(esy_hv_version));
-          txt("style", id(esy_style));
+          txt("DPlusVersion", id(esy_dplus_version));
+          txt("ESSID", id(esy_essid));
+          txt("MacWlan", id(esy_mac_wlan));
+          txt("IpExt", id(esy_ip_ext));
 
   # Command characteristic FF01: {"p":path,"m":GET|POST}
   - id: esybox_write
@@ -258,38 +355,77 @@ text_sensor:
             buffer += doc["b"].as<std::string>();
             last_s = s;
 
-  - platform: template
-    name: "Serial Number"
-    id: esy_serial
-    entity_category: diagnostic
-  - platform: template
-    name: "LV Version"
-    id: esy_lv_version
-    entity_category: diagnostic
-  - platform: template
-    name: "HV Version"
-    id: esy_hv_version
-    entity_category: diagnostic
-  - platform: template
-    id: esy_style
-    internal: true
+  - { platform: template, name: "Serial Number", id: esy_serial, entity_category: diagnostic }
+  - { platform: template, name: "LV Version", id: esy_lv_version, entity_category: diagnostic }
+  - { platform: template, name: "HV Version", id: esy_hv_version, entity_category: diagnostic }
+  - { platform: template, name: "D+ Version", id: esy_dplus_version, entity_category: diagnostic }
+  - { platform: template, name: "Wi-Fi ESSID", id: esy_essid, entity_category: diagnostic }
+  - { platform: template, name: "Wi-Fi MAC", id: esy_mac_wlan, entity_category: diagnostic }
+  - { platform: template, name: "External IP", id: esy_ip_ext, entity_category: diagnostic }
+  - { platform: template, name: "Latest Error", id: esy_latest_error, entity_category: diagnostic }
+  - { platform: template, name: "Anti Lock (AE)", id: esy_ae, entity_category: diagnostic }
+  - { platform: template, name: "Anti Freeze (AF)", id: esy_af, entity_category: diagnostic }
+  - { platform: template, name: "Anti Cycling (AY)", id: esy_ay, entity_category: diagnostic }
+  - { platform: template, name: "Inverter Config (IC)", id: esy_ic, entity_category: diagnostic }
+  - { platform: template, name: "Active Inverters (NC)", id: esy_nc, entity_category: diagnostic }
+  - { platform: template, name: "Input 1 Function (I1)", id: esy_i1, entity_category: diagnostic }
+  - { platform: template, name: "Input 2 Function (I2)", id: esy_i2, entity_category: diagnostic }
+  - { platform: template, name: "Input 3 Function (I3)", id: esy_i3, entity_category: diagnostic }
+  - { platform: template, name: "Input 4 Function (I4)", id: esy_i4, entity_category: diagnostic }
+  - { platform: template, name: "Output 1 Function (O1)", id: esy_o1, entity_category: diagnostic }
+  - { platform: template, name: "Output 2 Function (O2)", id: esy_o2, entity_category: diagnostic }
+  - { platform: template, name: "Integral Gain Rigid Plant (GI)", id: esy_gi, entity_category: diagnostic }
+  - { platform: template, name: "Proportional Gain Rigid Plant (GP)", id: esy_gp, entity_category: diagnostic }
+  - { platform: template, name: "Language (LA)", id: esy_la, entity_category: diagnostic }
+  - { platform: template, name: "Measure System (MS)", id: esy_ms, entity_category: diagnostic }
+  - { platform: template, name: "Plant Type (OD)", id: esy_od, entity_category: diagnostic }
+  - { platform: template, name: "Remote Pressure Sensor (PR)", id: esy_pr, entity_category: diagnostic }
+  - { platform: template, name: "Product Type", id: esy_product_type, entity_category: diagnostic }
+  - { platform: template, name: "Firmware Status", id: esy_fw_status, entity_category: diagnostic }
+  - { platform: template, name: "Update Result", id: esy_update_result, entity_category: diagnostic }
+  - { platform: template, name: "Pump Status", id: esy_pump_status, icon: mdi:water-pump }
+  - { platform: template, name: "System Status", id: esy_system_status, icon: mdi:alert-circle-outline }
+  - { platform: template, id: esy_style, internal: true }
 
 sensor:
   - { platform: template, name: "Pressure", id: esy_pressure, unit_of_measurement: bar, device_class: pressure, state_class: measurement, accuracy_decimals: 1, filters: [ multiply: 0.1 ] }
-  - { platform: template, name: "Flow", id: esy_flow, unit_of_measurement: L/min, state_class: measurement, accuracy_decimals: 1, icon: mdi:water-pump, filters: [ multiply: 0.1 ] }
-  - { platform: template, name: "Speed", id: esy_speed, unit_of_measurement: rpm, state_class: measurement, accuracy_decimals: 0 }
+  - { platform: template, name: "Flow", id: esy_flow, unit_of_measurement: L/min, device_class: volume_flow_rate, state_class: measurement, accuracy_decimals: 1, filters: [ multiply: 0.1 ] }
+  - { platform: template, name: "Speed", id: esy_speed, unit_of_measurement: rpm, state_class: measurement, accuracy_decimals: 0, icon: mdi:speedometer }
   - { platform: template, name: "Power", id: esy_power, unit_of_measurement: W, device_class: power, state_class: measurement, accuracy_decimals: 0 }
-  - { platform: template, name: "Current", id: esy_current, unit_of_measurement: A, device_class: current, state_class: measurement, accuracy_decimals: 2 }
+  - { platform: template, name: "Current", id: esy_current, unit_of_measurement: A, device_class: current, state_class: measurement, accuracy_decimals: 1, filters: [ multiply: 0.1 ] }
   - { platform: template, name: "Voltage", id: esy_voltage, unit_of_measurement: V, device_class: voltage, state_class: measurement, accuracy_decimals: 0 }
   - { platform: template, name: "Heatsink Temperature", id: esy_heatsink, unit_of_measurement: °C, device_class: temperature, state_class: measurement, accuracy_decimals: 1, filters: [ multiply: 0.1 ] }
   - { platform: template, name: "Total Flow", id: esy_total_flow, unit_of_measurement: m³, device_class: water, state_class: total_increasing, accuracy_decimals: 3, filters: [ multiply: 0.001 ] }
+  - { platform: template, name: "Partial Flow", id: esy_partial_flow, unit_of_measurement: m³, device_class: water, state_class: total_increasing, accuracy_decimals: 3, filters: [ multiply: 0.001 ] }
+  - { platform: template, name: "Water This Month", id: esy_month_flow, unit_of_measurement: m³, device_class: water, state_class: total_increasing, accuracy_decimals: 3, filters: [ multiply: 0.001 ] }
+  - { platform: template, name: "Water Last Month", id: esy_last_month_flow, unit_of_measurement: m³, device_class: water, accuracy_decimals: 3, filters: [ multiply: 0.001 ] }
   - { platform: template, name: "Total Energy", id: esy_total_energy, unit_of_measurement: kWh, device_class: energy, state_class: total_increasing, accuracy_decimals: 1, filters: [ multiply: 0.1 ] }
-  - { platform: template, name: "Pump Status", id: esy_pump_status, accuracy_decimals: 0 }
-  - { platform: template, name: "Latest Error", id: esy_latest_error, accuracy_decimals: 0, icon: mdi:alert-circle }
-  - { platform: template, name: "Starts", id: esy_starts, state_class: total_increasing, accuracy_decimals: 0 }
+  - { platform: template, name: "Partial Energy", id: esy_partial_energy, unit_of_measurement: kWh, device_class: energy, state_class: total_increasing, accuracy_decimals: 1, filters: [ multiply: 0.1 ] }
+  - { platform: template, name: "Energy This Month", id: esy_month_energy, unit_of_measurement: kWh, device_class: energy, state_class: total_increasing, accuracy_decimals: 1, filters: [ multiply: 0.1 ] }
+  - { platform: template, name: "Energy Last Month", id: esy_last_month_energy, unit_of_measurement: kWh, device_class: energy, accuracy_decimals: 1, filters: [ multiply: 0.1 ] }
+  - { platform: template, name: "Starts", id: esy_starts, state_class: total_increasing, accuracy_decimals: 0, icon: mdi:counter }
+  - { platform: template, name: "Saving", id: esy_saving, unit_of_measurement: '%', state_class: measurement, accuracy_decimals: 0, icon: mdi:leaf }
+  - { platform: template, name: "Power On Time", id: esy_power_on_time, unit_of_measurement: s, device_class: duration, accuracy_decimals: 0, state_class: total_increasing }
+  - { platform: template, name: "Run Time", id: esy_run_time, unit_of_measurement: s, device_class: duration, accuracy_decimals: 0, state_class: total_increasing }
+  - { platform: template, name: "Power Shower Pressure", id: esy_ps_pressure, unit_of_measurement: bar, device_class: pressure, state_class: measurement, accuracy_decimals: 1, filters: [ multiply: 0.1 ] }
+  - { platform: template, name: "Sleep Mode Pressure", id: esy_sm_pressure, unit_of_measurement: bar, device_class: pressure, state_class: measurement, accuracy_decimals: 1, filters: [ multiply: 0.1 ] }
+  - { platform: template, name: "Power Shower Remaining", id: esy_ps_remaining, unit_of_measurement: s, device_class: duration, accuracy_decimals: 0 }
+  - { platform: template, name: "Sleep Mode Remaining", id: esy_sm_remaining, unit_of_measurement: s, device_class: duration, accuracy_decimals: 0 }
+  - { platform: template, name: "Maximum Speed (RM)", id: esy_rm, unit_of_measurement: rpm, entity_category: diagnostic, accuracy_decimals: 0 }
+  - { platform: template, name: "Switch Off Delay (T2)", id: esy_t2, unit_of_measurement: s, entity_category: diagnostic, accuracy_decimals: 0 }
+  - { platform: template, name: "Dry Run Detect Time (TB)", id: esy_tb, unit_of_measurement: s, entity_category: diagnostic, accuracy_decimals: 0 }
+  - { platform: template, name: "Exchange Time (ET)", id: esy_et, unit_of_measurement: s, device_class: duration, entity_category: diagnostic, accuracy_decimals: 0 }
+  - { platform: template, name: "Data Sample Rate", id: esy_sample_rate, unit_of_measurement: s, entity_category: diagnostic, accuracy_decimals: 0 }
+  - { platform: template, name: "Signal Level", id: esy_signal, unit_of_measurement: '%', entity_category: diagnostic, accuracy_decimals: 0 }
+  - { platform: template, name: "WS Status", id: esy_ws_status, entity_category: diagnostic, accuracy_decimals: 0 }
+  - { platform: template, name: "RiFiCo Enable", id: esy_rifico, entity_category: diagnostic, accuracy_decimals: 0 }
+  - { platform: template, name: "Free Memory", id: esy_mem_free, unit_of_measurement: B, entity_category: diagnostic, accuracy_decimals: 0 }
+  - { platform: template, name: "RAM Used", id: esy_ram_used, unit_of_measurement: B, entity_category: diagnostic, accuracy_decimals: 0 }
+  - { platform: template, name: "RAM Used Max", id: esy_ram_used_max, unit_of_measurement: B, entity_category: diagnostic, accuracy_decimals: 0 }
+  - { platform: template, name: "Uptime", id: esy_uptime, unit_of_measurement: s, device_class: duration, entity_category: diagnostic, accuracy_decimals: 0 }
 
 number:
-  # Raw unit is 0.1 bar (35 = 3.5 bar), same scale the pump reports.
+  # Pump raw units: pressures in 0.1 bar (30 = 3.0 bar), durations in seconds.
   - platform: template
     name: "Setpoint Pressure"
     id: esy_setpoint
@@ -301,12 +437,133 @@ number:
     mode: box
     optimistic: false
     set_action:
-      - script.execute:
-          id: esybox_set_param
-          name: "SP_SetpointPressureBar"
-          value: !lambda 'return (int) lroundf(x * 10);'
+      - script.execute: { id: esybox_set_param, name: "SP_SetpointPressureBar", value: !lambda 'return (int) lroundf(x * 10);' }
+  - platform: template
+    name: "Restart Pressure Drop (RP)"
+    id: esy_restart_pressure
+    unit_of_measurement: bar
+    device_class: pressure
+    min_value: 0.1
+    max_value: 1.0
+    step: 0.1
+    mode: box
+    optimistic: false
+    set_action:
+      - script.execute: { id: esybox_set_param, name: "RP_PressureFallToRestartBar", value: !lambda 'return (int) lroundf(x * 10);' }
+  - platform: template
+    name: "Power Shower Duration"
+    id: esy_ps_duration
+    unit_of_measurement: min
+    icon: mdi:timer-outline
+    min_value: 5
+    max_value: 30
+    step: 1
+    mode: box
+    optimistic: false
+    set_action:
+      - script.execute: { id: esybox_set_param, name: "PowerShowerDuration", value: !lambda 'return (int) lroundf(x * 60);' }
+  - platform: template
+    name: "Sleep Mode Duration"
+    id: esy_sm_duration
+    unit_of_measurement: min
+    icon: mdi:timer-outline
+    min_value: 5
+    max_value: 1440
+    step: 5
+    mode: box
+    optimistic: false
+    set_action:
+      - script.execute: { id: esybox_set_param, name: "SleepModeDuration", value: !lambda 'return (int) lroundf(x * 60);' }
+
+select:
+  - platform: template
+    name: "Power Shower Boost"
+    id: esy_ps_boost
+    icon: mdi:shower-head
+    options: ["+ 20", "+ 30", "+ 40"]
+    optimistic: false
+    set_action:
+      - script.execute: { id: esybox_set_param, name: "PowerShowerBoost", value: !lambda 'return esybox::code("PowerShowerBoost", x);' }
+  - platform: template
+    name: "Sleep Mode Reduction"
+    id: esy_sm_reduction
+    icon: mdi:sleep
+    options: ["- 20", "- 30", "- 40"]
+    optimistic: false
+    set_action:
+      - script.execute: { id: esybox_set_param, name: "SleepModeReduction", value: !lambda 'return esybox::code("SleepModeReduction", x);' }
+  - platform: template
+    name: "Pump Enable"
+    id: esy_pump_disable
+    entity_category: config
+    options: ["--", "Enable", "Disable"]
+    optimistic: false
+    set_action:
+      - script.execute: { id: esybox_set_param, name: "PumpDisable", value: !lambda 'return esybox::code("PumpDisable", x);' }
+
+datetime:
+  - platform: template
+    name: "Sleep Mode Start Time"
+    id: esy_sm_start
+    type: time
+    optimistic: false
+    update_interval: 8s
+    lambda: |-
+      if (id(sleep_start_s) < 0) return {};
+      ESPTime t{};
+      t.hour = id(sleep_start_s) / 3600;
+      t.minute = id(sleep_start_s) / 60 % 60;
+      t.second = 0;
+      return t;
+    set_action:
+      - script.execute: { id: esybox_set_param, name: "SleepModeStartTime", value: !lambda 'return x.hour * 3600 + x.minute * 60;' }
+
+button:
+  - platform: template
+    name: "Identify"
+    entity_category: diagnostic
+    on_press:
+      - script.execute: { id: esybox_set_param, name: "IdentifyDevice", value: !lambda 'return 1;' }
+  - platform: template
+    name: "Reset Partial Energy"
+    entity_category: diagnostic
+    on_press:
+      - script.execute: { id: esybox_set_param, name: "ErasePartialEnergyCounter", value: !lambda 'return 1;' }
+  - platform: template
+    name: "Reset Partial Flow"
+    entity_category: diagnostic
+    on_press:
+      - script.execute: { id: esybox_set_param, name: "ErasePartialFlowCounter", value: !lambda 'return 1;' }
+  - platform: template
+    name: "Reset Current Fault"
+    entity_category: diagnostic
+    on_press:
+      - script.execute: { id: esybox_set_param, name: "ResetActualFault", value: !lambda 'return 1;' }
+  - platform: template
+    name: "Clear Error History (RF)"
+    entity_category: diagnostic
+    on_press:
+      - script.execute: { id: esybox_set_param, name: "RF_EraseHistoricalFault", value: !lambda 'return 1;' }
 
 switch:
+  - platform: template
+    name: "Sleep Mode"
+    id: esy_sleep_mode
+    icon: mdi:sleep
+    optimistic: false
+    turn_on_action:
+      - script.execute: { id: esybox_set_param, name: "SleepModeEnable", value: !lambda 'return 1;' }
+    turn_off_action:
+      - script.execute: { id: esybox_set_param, name: "SleepModeEnable", value: !lambda 'return 0;' }
+  - platform: template
+    name: "Power Shower"
+    id: esy_power_shower
+    icon: mdi:shower-head
+    optimistic: false
+    turn_on_action: # PowerShowerCommand: 1 = start, 2 = stop
+      - script.execute: { id: esybox_set_param, name: "PowerShowerCommand", value: !lambda 'return 1;' }
+    turn_off_action:
+      - script.execute: { id: esybox_set_param, name: "PowerShowerCommand", value: !lambda 'return 2;' }
   - platform: restart
     name: "Restart"
 

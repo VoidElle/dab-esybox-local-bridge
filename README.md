@@ -16,12 +16,14 @@ That integration depends on the DAB Pumps servers, and those go into maintenance
 
 Tested on an Esybox with LV firmware `4.7.20.0:2` / HV `1.51.0.0:4`, on a classic ESP-WROOM-32 DevKit.
 
-- **Read, every 8 s:**
-  - pressure, flow, speed, power, current, voltage, heatsink temperature
-  - total delivered flow, total energy
-  - pump status, latest error, number of starts
-  - serial number, firmware versions
-- **Write:** pressure setpoint (`SP_SetpointPressureBar`). The pump confirms a new value in its next read, about 8 s later.
+Every 8 s the bridge reads the full parameter set the pump exposes locally, the same data the cloud integration shows (about 80 entities):
+
+- **Sensors:** pressure, flow, speed, power, current, voltage, heatsink temperature, total/partial/monthly water and energy, starts, saving, power-on and run time, pump and system status, Power Shower and Sleep Mode pressure and remaining time.
+- **Controls:** pressure setpoint (SP), restart pressure drop (RP), pump enable/disable, Power Shower (on/off, boost, duration), Sleep Mode (on/off, reduction, start time, duration).
+- **Buttons:** identify, reset partial energy/flow counters, reset current fault, clear error history.
+- **Diagnostics:** firmware versions and status, latest error, installer settings (AE, AF, AY, IC, NC, I1–I4, O1–O2, GI, GP, LA, MS, OD, PR, RM, T2, TB, ET), Wi-Fi and memory info.
+
+Writes are confirmed by the pump in its next read, about 8 s later. Enum labels come from the pump's own parameter definition (`dab_esybox.h`, generated from version 35 for `esybox_40_80_maxiCPU`); codes it doesn't list, such as some error numbers, show as the raw number.
 
 ## Limitations (read this first)
 
