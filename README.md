@@ -21,7 +21,7 @@ Every 8 s the bridge reads the full parameter set the pump exposes locally, the 
 - **Sensors:** pressure, flow, speed, power, current, voltage, heatsink temperature, total/partial/monthly water and energy, starts, saving, power-on and run time, pump and system status, Power Shower and Sleep Mode pressure and remaining time.
 - **Controls:** pressure setpoint (SP), restart pressure drop (RP), pump enable/disable, Power Shower (on/off, boost, duration), Sleep Mode (on/off, reduction, start time, duration).
 - **Buttons:** identify, reset partial energy/flow counters, reset current fault, clear error history.
-- **Diagnostics:** firmware versions and status, latest error, installer settings (AE, AF, AY, IC, NC, I1–I4, O1–O2, GI, GP, LA, MS, OD, PR, RM, T2, TB, ET), Wi-Fi and memory info.
+- **Diagnostics:** firmware versions and status, latest error, installer settings (AE, AF, AY, IC, NC, I1–I4, O1–O2, GI, GP, LA, MS, OD, PR, RM, T2, TB, ET), stored Wi-Fi settings and memory info.
 
 Writes are confirmed by the pump in its next read, about 8 s later. Enum labels come from the pump's own parameter definition (`dab_esybox.h`, generated from version 35 for `esybox_40_80_maxiCPU`); codes it doesn't list, such as some error numbers, show as the raw number.
 
@@ -31,7 +31,7 @@ Writes are confirmed by the pump in its next read, about 8 s later. Enum labels 
 - **The session must be kept alive.** The 8 s polling does this. The pump drops the session after about 20 minutes without requests.
 - **After a pump power loss, you press the button again.**
 - **Range.** BLE range is short, so keep the ESP32 within a few metres of the pump. Aim for an RSSI better than -75 dBm.
-- **The pump's own Wi-Fi exposes nothing locally.** No open TCP ports were found, so BLE is the only local path for this model.
+- **Local mode turns the pump's Wi-Fi off.** While the bridge is connected the pump drops off the network and shows offline in the DAB app and cloud, so the cloud integration reports `unknown` until local mode ends. With Wi-Fi on, the pump exposes no open TCP ports, so BLE is the only local path for this model.
 - **Unofficial.** This is not affiliated with or endorsed by DAB Pumps. Use at your own risk, especially when writing parameters.
 
 ## Hardware

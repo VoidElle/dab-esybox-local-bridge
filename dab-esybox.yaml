@@ -226,8 +226,6 @@ script:
           num("TB_DryRunDetectTime", id(esy_tb));
           num("ET_ExchangeTime", id(esy_et));
           num("SampleRate", id(esy_sample_rate));
-          num("SignLevel", id(esy_signal));
-          num("WSstatus", id(esy_ws_status));
           num("RiFiCoEnable", id(esy_rifico));
           num("MemFree", id(esy_mem_free));
           num("RamUsed", id(esy_ram_used));
@@ -239,7 +237,6 @@ script:
           txt("DPlusVersion", id(esy_dplus_version));
           txt("ESSID", id(esy_essid));
           txt("MacWlan", id(esy_mac_wlan));
-          txt("IpExt", id(esy_ip_ext));
 
   # Command characteristic FF01: {"p":path,"m":GET|POST}
   - id: esybox_write
@@ -361,7 +358,6 @@ text_sensor:
   - { platform: template, name: "D+ Version", id: esy_dplus_version, entity_category: diagnostic }
   - { platform: template, name: "Wi-Fi ESSID", id: esy_essid, entity_category: diagnostic }
   - { platform: template, name: "Wi-Fi MAC", id: esy_mac_wlan, entity_category: diagnostic }
-  - { platform: template, name: "External IP", id: esy_ip_ext, entity_category: diagnostic }
   - { platform: template, name: "Latest Error", id: esy_latest_error, entity_category: diagnostic }
   - { platform: template, name: "Anti Lock (AE)", id: esy_ae, entity_category: diagnostic }
   - { platform: template, name: "Anti Freeze (AF)", id: esy_af, entity_category: diagnostic }
@@ -416,8 +412,6 @@ sensor:
   - { platform: template, name: "Dry Run Detect Time (TB)", id: esy_tb, unit_of_measurement: s, entity_category: diagnostic, accuracy_decimals: 0 }
   - { platform: template, name: "Exchange Time (ET)", id: esy_et, unit_of_measurement: s, device_class: duration, entity_category: diagnostic, accuracy_decimals: 0 }
   - { platform: template, name: "Data Sample Rate", id: esy_sample_rate, unit_of_measurement: s, entity_category: diagnostic, accuracy_decimals: 0 }
-  - { platform: template, name: "Signal Level", id: esy_signal, unit_of_measurement: '%', entity_category: diagnostic, accuracy_decimals: 0 }
-  - { platform: template, name: "WS Status", id: esy_ws_status, entity_category: diagnostic, accuracy_decimals: 0 }
   - { platform: template, name: "RiFiCo Enable", id: esy_rifico, entity_category: diagnostic, accuracy_decimals: 0 }
   - { platform: template, name: "Free Memory", id: esy_mem_free, unit_of_measurement: B, entity_category: diagnostic, accuracy_decimals: 0 }
   - { platform: template, name: "RAM Used", id: esy_ram_used, unit_of_measurement: B, entity_category: diagnostic, accuracy_decimals: 0 }
