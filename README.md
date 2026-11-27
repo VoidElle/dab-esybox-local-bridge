@@ -14,8 +14,6 @@ That integration depends on the DAB Pumps servers, and those go into maintenance
 
 ## What works
 
-Tested on an Esybox with LV firmware `4.7.20.0:2` / HV `1.51.0.0:4`, on a classic ESP-WROOM-32 DevKit.
-
 Every 8 s the bridge reads the full parameter set the pump exposes locally, the same data the cloud integration shows (about 80 entities):
 
 - **Sensors:** pressure, flow, speed, power, current, voltage, heatsink temperature, total/partial/monthly water and energy, starts, saving, power-on and run time, pump and system status, Power Shower and Sleep Mode pressure and remaining time.
