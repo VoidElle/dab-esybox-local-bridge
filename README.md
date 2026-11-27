@@ -1,14 +1,19 @@
-# DAB Esybox Local Bridge
+<div align="center">
+  <h1>💧 DAB Esybox Local Bridge</h1>
+  <p><em>Control your DAB Esybox from Home Assistant over Bluetooth. No cloud, no maintenance outages.</em></p>
+  <br>
+  <a href="https://esphome.io"><img src="https://img.shields.io/badge/ESPHome-2026.11-000000?style=flat-square&logo=esphome&logoColor=white" alt="ESPHome"></a>
+  <a href="https://www.home-assistant.io"><img src="https://img.shields.io/badge/Home%20Assistant-native%20API-41BDF5?style=flat-square&logo=home-assistant&logoColor=white" alt="Home Assistant"></a>
+  <a href="#hardware"><img src="https://img.shields.io/badge/ESP32-classic%20%7C%20S3%20%7C%20C2%20%7C%20C3%20%7C%20C5%20%7C%20C6%20%7C%20C61-E7352C?style=flat-square&logo=espressif&logoColor=white" alt="ESP32"></a>
+  <br>
+  <a href="docs/protocol.md"><img src="https://img.shields.io/badge/link-Bluetooth%20LE-0082FC?style=flat-square&logo=bluetooth&logoColor=white" alt="Bluetooth LE"></a>
+  <a href="#why"><img src="https://img.shields.io/badge/cloud-not%20required-2ea44f?style=flat-square" alt="No cloud"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/VoidElle/dab-esybox-local-bridge?style=flat-square" alt="license"></a>
+  <a href="https://github.com/VoidElle/dab-esybox-local-bridge/stargazers"><img src="https://img.shields.io/github/stars/VoidElle/dab-esybox-local-bridge?style=flat-square" alt="stars"></a>
+  <a href="https://github.com/VoidElle/dab-esybox-local-bridge/commits/main"><img src="https://img.shields.io/github/last-commit/VoidElle/dab-esybox-local-bridge?style=flat-square" alt="last commit"></a>
+</div>
 
-**Control your DAB Esybox from Home Assistant over Bluetooth. No cloud, no maintenance outages.**
-
-[![ESPHome](https://img.shields.io/badge/ESPHome-2026.11-000000?logo=esphome&logoColor=white)](https://esphome.io)
-[![Home Assistant](https://img.shields.io/badge/Home%20Assistant-native%20API-18BCF2?logo=homeassistant&logoColor=white)](https://www.home-assistant.io)
-[![ESP32](https://img.shields.io/badge/ESP32-classic%20%7C%20S3%20%7C%20C2%20%7C%20C3%20%7C%20C5%20%7C%20C6%20%7C%20C61-E7352C?logo=espressif&logoColor=white)](#hardware)
-[![Bluetooth LE](https://img.shields.io/badge/link-Bluetooth%20LE-0082FC?logo=bluetooth&logoColor=white)](docs/protocol.md)
-[![No cloud](https://img.shields.io/badge/cloud-not%20required-2ea44f)](#why)
-[![License](https://img.shields.io/github/license/VoidElle/dab-esybox-local-bridge)](LICENSE)
-[![Last commit](https://img.shields.io/github/last-commit/VoidElle/dab-esybox-local-bridge)](https://github.com/VoidElle/dab-esybox-local-bridge/commits/main)
+> **Disclaimer:** this is an unofficial, community-developed project. It is not affiliated with, endorsed by, or supported by DAB Pumps S.p.A. All product names and trademarks are the property of their respective owners. Use at your own risk, especially when writing parameters.
 
 Local Bluetooth (BLE) bridge between a **DAB Esybox** pump and **Home Assistant**, running on an ESP32 with [ESPHome](https://esphome.io). Monitoring and control work without the DAB cloud.
 
@@ -52,7 +57,6 @@ Other models or firmware versions may use different parameters or codes. If you 
 - **After a pump power loss, you press the button again.**
 - **Range.** BLE range is short, so keep the ESP32 within a few metres of the pump. Aim for an RSSI better than -75 dBm.
 - **Local mode turns the pump's Wi-Fi off.** While the bridge is connected the pump drops off the network and shows offline in the DAB app and cloud, so the cloud integration reports `unknown` until local mode ends. With Wi-Fi on, the pump exposes no open TCP ports, so BLE is the only local path for this model.
-- **Unofficial.** This is not affiliated with or endorsed by DAB Pumps. Use at your own risk, especially when writing parameters.
 
 ## Hardware
 
