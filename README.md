@@ -1,5 +1,13 @@
 # esphome-dab-esybox
 
+[![ESPHome](https://img.shields.io/badge/ESPHome-2026.11-000000?logo=esphome&logoColor=white)](https://esphome.io)
+[![Home Assistant](https://img.shields.io/badge/Home%20Assistant-native%20API-18BCF2?logo=homeassistant&logoColor=white)](https://www.home-assistant.io)
+[![ESP32](https://img.shields.io/badge/ESP32-classic%20%7C%20S3%20%7C%20C2%20%7C%20C3%20%7C%20C5%20%7C%20C6%20%7C%20C61-E7352C?logo=espressif&logoColor=white)](#hardware)
+[![Bluetooth LE](https://img.shields.io/badge/link-Bluetooth%20LE-0082FC?logo=bluetooth&logoColor=white)](docs/protocol.md)
+[![No cloud](https://img.shields.io/badge/cloud-not%20required-2ea44f)](#why)
+[![License](https://img.shields.io/github/license/VoidElle/esphome-dab-esybox)](LICENSE)
+[![Last commit](https://img.shields.io/github/last-commit/VoidElle/esphome-dab-esybox)](https://github.com/VoidElle/esphome-dab-esybox/commits/main)
+
 Local Bluetooth (BLE) bridge between a **DAB Esybox** pump and **Home Assistant**, running on an ESP32 with [ESPHome](https://esphome.io). Monitoring and control work without the DAB cloud.
 
 ```
