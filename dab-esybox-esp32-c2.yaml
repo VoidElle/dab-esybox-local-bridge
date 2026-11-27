@@ -1,0 +1,10 @@
+# ESP32-C2 (ESP8684). Only ~270 KB RAM: tightest fit.
+# flash_size 4MB fits every module; larger flash is fine.
+packages:
+  dab_esybox: !include common/dab-esybox.yaml
+
+esp32:
+  variant: esp32c2
+  flash_size: 4MB
+  framework:
+    type: esp-idf

@@ -1,0 +1,10 @@
+# ESP32-C5.
+# flash_size 4MB fits every module; larger flash is fine.
+packages:
+  dab_esybox: !include common/dab-esybox.yaml
+
+esp32:
+  variant: esp32c5
+  flash_size: 4MB
+  framework:
+    type: esp-idf

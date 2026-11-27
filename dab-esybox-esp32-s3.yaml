@@ -1,0 +1,16 @@
+# ESP32-S3. Works with or without PSRAM; see the psram note.
+# flash_size 4MB fits every module; larger flash is fine.
+packages:
+  dab_esybox: !include common/dab-esybox.yaml
+
+esp32:
+  variant: esp32s3
+  flash_size: 4MB
+  framework:
+    type: esp-idf
+
+# Boards with PSRAM (e.g. N16R8) can enable it; mode must match the module
+# (octal for R8, quad for R2), a wrong mode crashes at boot.
+# psram:
+#   mode: octal
+#   speed: 80MHz

@@ -1,4 +1,6 @@
-# Local BLE bridge for DAB Esybox (tested on LV fw 4.7.20.0:2), no DAB cloud needed.
+# Shared logic of the local BLE bridge for DAB Esybox. Flash one of the
+# dab-esybox-<chip>.yaml files instead of this one.
+# Tested on LV fw 4.7.20.0:2, no DAB cloud needed.
 # Protocol from the H2D app's local-connection flow. See README.md and docs/protocol.md.
 #
 # Pairing: hold the pump button ~5 s until the local-connection icon shows, the ESP32
@@ -14,16 +16,6 @@ esphome:
   friendly_name: DAB Esybox
   includes:
     - dab_esybox.h # enum labels from the pump's params definition
-
-esp32:
-  board: esp32-s3-devkitc-1 # ESP32-S3-DevKitC-1 WROOM-1-N16R8
-  flash_size: 16MB
-  framework:
-    type: esp-idf # BLE client + Wi-Fi need the RAM headroom
-
-psram:
-  mode: octal # N16R8 = 8 MB octal PSRAM
-  speed: 80MHz
 
 logger:
   level: DEBUG

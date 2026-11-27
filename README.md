@@ -23,7 +23,7 @@ Every 8 s the bridge reads the full parameter set the pump exposes locally, the 
 - **Buttons:** identify, reset partial energy/flow counters, reset current fault, clear error history.
 - **Diagnostics:** firmware versions and status, latest error, installer settings (AE, AF, AY, IC, NC, I1–I4, O1–O2, GI, GP, LA, MS, OD, PR, RM, T2, TB, ET), stored Wi-Fi settings and memory info.
 
-Writes are confirmed by the pump in its next read, about 8 s later. Enum labels come from the pump's own parameter definition (`dab_esybox.h`, generated from version 35 for `esybox_40_80_maxiCPU`); codes it doesn't list, such as some error numbers, show as the raw number.
+Writes are confirmed by the pump in its next read, about 8 s later. Enum labels come from the pump's own parameter definition (`common/dab_esybox.h`, generated from version 35 for `esybox_40_80_maxiCPU`); codes it doesn't list, such as some error numbers, show as the raw number.
 
 ## Limitations (read this first)
 
@@ -36,9 +36,25 @@ Writes are confirmed by the pump in its next read, about 8 s later. Enum labels 
 
 ## Hardware
 
-- **Any ESP32 with Bluetooth.** Tested on ESP-WROOM-32 (`esp32dev`). An ESP32-S3 N16R8 config is the default in `dab-esybox.yaml`.
-- **Avoid** ESP32-S2 (no Bluetooth) and ESP32-H2 (no Wi-Fi).
-- **Enclosure.** Use a plastic one, never metal, and keep it away from water.
+Any ESP32 with both Wi-Fi and Bluetooth LE works. Pick the file for your chip:
+
+| Chip | Config file | Notes |
+|---|---|---|
+| ESP32 (WROOM-32, WROVER) | `dab-esybox-esp32.yaml` | Tested on real hardware |
+| ESP32-S3 | `dab-esybox-esp32-s3.yaml` | PSRAM optional, see the comment in the file |
+| ESP32-C3 | `dab-esybox-esp32-c3.yaml` | |
+| ESP32-C5 | `dab-esybox-esp32-c5.yaml` | |
+| ESP32-C6 | `dab-esybox-esp32-c6.yaml` | |
+| ESP32-C61 | `dab-esybox-esp32-c61.yaml` | |
+| ESP32-C2 (ESP8684) | `dab-esybox-esp32-c2.yaml` | Least RAM, tightest fit |
+
+All configs compile; only the classic ESP32 has been tested against a pump. Every file sets `flash_size: 4MB`, which works on any module. Change it if you want to use more flash.
+
+**Not supported:** ESP32-S2 (no Bluetooth), ESP32-H2, H4 and P4 (no built-in Wi-Fi), and ESP32-S31 (not yet in the ESP-IDF version ESPHome uses).
+
+**Enclosure.** Use a plastic one, never metal, and keep it away from water.
+
+The shared logic lives in `common/dab-esybox.yaml`. The chip files only pick the chip.
 
 ## Setup
 
@@ -46,15 +62,12 @@ Writes are confirmed by the pump in its next read, about 8 s later. Enum labels 
    ```bash
    openssl rand -base64 32
    ```
-2. Pick the config for your board:
-   - `dab-esybox.yaml`: ESP32-S3 DevKitC-1 N16R8 (octal PSRAM)
-   - `dab-esybox-wroom32.yaml`: classic ESP-WROOM-32 DevKit
-3. Flash it over USB:
+2. Flash the file for your chip over USB, for example:
    ```bash
-   esphome run dab-esybox-wroom32.yaml
+   esphome run dab-esybox-esp32.yaml
    ```
-4. Place the ESP32 near the pump and hold the pump button for about 5 s. The ESP32 connects on its own.
-5. Add the device in Home Assistant under Settings → Devices & services. Use `api_key` as the encryption key.
+3. Place the ESP32 near the pump and hold the pump button for about 5 s. The ESP32 connects on its own.
+4. Add the device in Home Assistant under Settings → Devices & services. Use `api_key` as the encryption key.
 
 ### Find the pump MAC
 
