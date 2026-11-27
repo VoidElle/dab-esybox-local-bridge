@@ -1,5 +1,7 @@
 <div align="center">
-  <h1>💧 DAB Esybox Local Bridge</h1>
+  <img src="./assets/logo.png" alt="Logo" height="200">
+  <br>
+  <h1>DAB Esybox Local Bridge</h1>
   <p><em>Control your DAB Esybox from Home Assistant over Bluetooth. No cloud, no maintenance outages.</em></p>
   <br>
   <a href="https://esphome.io"><img src="https://img.shields.io/badge/ESPHome-2026.11-000000?style=flat-square&logo=esphome&logoColor=white" alt="ESPHome"></a>
