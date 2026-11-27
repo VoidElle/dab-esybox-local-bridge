@@ -159,4 +159,5 @@ Home Assistant usually discovers the device on its own. If not, go to **Settings
 
 ## Protocol
 
-See [docs/protocol.md](docs/protocol.md) for the BLE service and characteristics, the request and response framing, and the write handshake.
+- [docs/protocol.md](docs/protocol.md): BLE service and characteristics, request and response framing, the write handshake, command parameters, the parameter definition document, and observed session behavior.
+- [docs/parameters.md](docs/parameters.md): every pump parameter with its type, unit, scale, range, who can write it, enum values, and the Home Assistant entity it maps to.
