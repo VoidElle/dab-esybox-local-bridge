@@ -27,7 +27,7 @@ Writes are confirmed by the pump in its next read, about 8 s later. Enum labels 
 
 ## Compatibility
 
-Only one pump has been tested so far:
+**Confirmed working on Esybox firmware LV `4.7.20.0:2`** (HV `1.51.0.0:4`, D+ `1.0.18:7`). That is the only pump tested so far:
 
 | Pump | Product type | Model style | LV firmware | HV firmware | D+ firmware | Params definition | Status |
 |---|---|---|---|---|---|---|---|
