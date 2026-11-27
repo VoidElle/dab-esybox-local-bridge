@@ -56,35 +56,106 @@ All configs compile; only the classic ESP32 has been tested against a pump. Ever
 
 The shared logic lives in `common/dab-esybox.yaml`. The chip files only pick the chip.
 
-## Setup
+## Installation
 
-1. Copy `secrets.example.yaml` to `secrets.yaml` and fill it in. Generate the API key with:
-   ```bash
-   openssl rand -base64 32
-   ```
-2. Flash the file for your chip over USB, for example:
-   ```bash
-   esphome run dab-esybox-esp32.yaml
-   ```
-3. Place the ESP32 near the pump and hold the pump button for about 5 s. The ESP32 connects on its own.
-4. Add the device in Home Assistant under Settings → Devices & services. Use `api_key` as the encryption key.
+### 1. What you need
 
-### Find the pump MAC
+- An ESP32 board from the [Hardware](#hardware) table, and a USB **data** cable. Many cheap cables only charge; if the board doesn't show up on your computer, try another cable.
+- The USB-serial driver for your board, if your OS doesn't already have it: **CP210x** (Silicon Labs) or **CH340/CH341** (WCH), depending on the chip printed next to the USB port. Boards with native USB (S3, C3, C5, C6, C61) usually need none.
+- ESPHome, either way:
+  - **On your computer:** `pip install esphome` (or `uv tool install esphome` / `pipx install esphome`).
+  - **In Home Assistant:** the *ESPHome Device Builder* add-on.
+- Home Assistant on the same network as the ESP32.
 
-The pump advertises as `esyboxV2-XXXXX` only while it's in local mode, after the button press.
+### 2. Get the files
 
-- **With a phone:** scan with an app like nRF Connect.
-- **With the ESP32:** temporarily add this to `esp32_ble_tracker:` and watch the logs:
-  ```yaml
-  esp32_ble_tracker:
-    on_ble_advertise:
-      - then:
-          - lambda: |-
-              if (x.get_name().rfind("esybox", 0) == 0)
-                ESP_LOGI("ble_scan", "%s rssi=%d %s", x.address_str().c_str(), x.get_rssi(), x.get_name().c_str());
-  ```
+```bash
+git clone https://github.com/VoidElle/esphome-dab-esybox.git
+```
 
-On the tested unit, the BLE MAC was the Wi-Fi MAC minus one.
+```bash
+cd esphome-dab-esybox
+```
+
+With the Home Assistant add-on, copy the `common/` folder and the file for your chip into `/config/esphome/` instead (for example with the File editor or Samba add-on). Keep `common/` next to the chip file.
+
+### 3. Create `secrets.yaml`
+
+```bash
+cp secrets.example.yaml secrets.yaml
+```
+
+Fill in:
+
+| Key | Value |
+|---|---|
+| `wifi_ssid`, `wifi_password` | Your 2.4 GHz Wi-Fi |
+| `api_key` | Output of `openssl rand -base64 32`. Home Assistant asks for it when adding the device. |
+| `ota_password` | Any password, used for later wireless updates |
+| `esybox_mac` | The pump's Bluetooth MAC, see the next step |
+
+With the add-on, put these keys in the add-on's own *Secrets* file instead.
+
+### 4. Find the pump's Bluetooth MAC
+
+The pump only advertises over Bluetooth while it's in local mode:
+
+1. Hold the pump button for about 5 s, until the local-connection icon or blue LED appears.
+2. Scan for a device named `esyboxV2-XXXXX` and note its MAC address:
+   - **With a phone:** use an app such as nRF Connect.
+   - **With the ESP32:** flash it once with a placeholder MAC such as `00:00:00:00:00:00`, then temporarily add this to `esp32_ble_tracker:` in `common/dab-esybox.yaml` and watch the logs:
+     ```yaml
+     esp32_ble_tracker:
+       on_ble_advertise:
+         - then:
+             - lambda: |-
+                 if (x.get_name().rfind("esybox", 0) == 0)
+                   ESP_LOGI("ble_scan", "%s rssi=%d %s", x.address_str().c_str(), x.get_rssi(), x.get_name().c_str());
+     ```
+
+On the tested unit, the Bluetooth MAC was the pump's Wi-Fi MAC minus one. Put it in `esybox_mac`.
+
+### 5. First flash over USB
+
+Connect the board and run, using the file for your chip:
+
+```bash
+esphome run dab-esybox-esp32.yaml
+```
+
+Pick the serial port when asked. The first build takes several minutes. If the upload doesn't start, hold the board's **BOOT** button while it connects.
+
+With the add-on: open the device, choose *Install → Plug into this computer*, and follow the browser steps.
+
+Later updates go over Wi-Fi, so the board can stay next to the pump:
+
+```bash
+esphome run dab-esybox-esp32.yaml --device dab-esybox.local
+```
+
+### 6. Place the ESP32 and pair with the pump
+
+1. Power the ESP32 within a few metres of the pump, in a plastic enclosure.
+2. Put the pump in local mode: hold the button for about 5 s.
+3. The ESP32 connects on its own within a few seconds and starts reading every 8 s. In the logs you should see `serial ...`, then `getparams` responses.
+4. Check the signal: aim for an RSSI better than -75 dBm. Move the ESP32 closer if values drop out.
+
+While the bridge is connected, the pump turns its Wi-Fi off and shows offline in the DAB app and cloud.
+
+Restarting or updating the ESP32 doesn't need a new button press. A power loss on the **pump** does.
+
+### 7. Add it to Home Assistant
+
+Home Assistant usually discovers the device on its own. If not, go to **Settings → Devices & services → Add integration → ESPHome**, and enter `dab-esybox.local` (or the ESP32's IP) and the `api_key`.
+
+### Troubleshooting
+
+| Symptom | Fix |
+|---|---|
+| Board not detected on USB | Use a data cable, install the CP210x/CH340 driver, avoid USB hubs and docks |
+| ESP32 never connects to the pump | Pump not in local mode (press the button again), wrong `esybox_mac`, or too far away |
+| Values go `unknown` after a while | Weak signal or the pump left local mode; move closer and press the button again |
+| Pump offline in the DAB app | Expected while the bridge is connected |
 
 ## Protocol
 
