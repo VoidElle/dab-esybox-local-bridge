@@ -1,0 +1,312 @@
+# Local BLE bridge for DAB Esybox (tested on LV fw 4.7.20.0:2), no DAB cloud needed.
+# Protocol from the H2D app's local-connection flow. See README.md and docs/protocol.md.
+#
+# Pairing: hold the pump button ~5 s until the local-connection icon shows, the ESP32
+# then connects. Polling every 8 s keeps the session open (pump drops it after ~20 min
+# idle). After a pump power loss you must press the button again.
+
+substitutions:
+  # Pump BLE MAC (advertises as "esyboxV2-XXXXX"). Set it in secrets.yaml.
+  esybox_mac: !secret esybox_mac
+
+esphome:
+  name: dab-esybox
+  friendly_name: DAB Esybox
+
+esp32:
+  board: esp32-s3-devkitc-1 # ESP32-S3-DevKitC-1 WROOM-1-N16R8
+  flash_size: 16MB
+  framework:
+    type: esp-idf # BLE client + Wi-Fi need the RAM headroom
+
+psram:
+  mode: octal # N16R8 = 8 MB octal PSRAM
+  speed: 80MHz
+
+logger:
+  level: DEBUG
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+
+api:
+  encryption:
+    key: !secret api_key
+
+ota:
+  - platform: esphome
+    password: !secret ota_password
+
+json:
+
+globals:
+  - id: esybox_serial
+    type: std::string
+    restore_value: false
+    initial_value: '""'
+  - id: pending_post_path
+    type: std::string
+    restore_value: false
+    initial_value: '""'
+  - id: pending_post_body
+    type: std::string
+    restore_value: false
+    initial_value: '""'
+
+esp32_ble_tracker:
+
+ble_client:
+  - mac_address: ${esybox_mac}
+    id: dab_esybox
+    auto_connect: true
+    on_connect:
+      then:
+        # Same order as the H2D app; the pump is picky about sequence.
+        - delay: 2s
+        - script.execute: { id: esybox_write, payload: '{"p":"/api/v1/getmainserial","m":"GET"}' }
+        - delay: 1s
+        - script.execute: { id: esybox_write, payload: '{"p":"/api/v1/configure/settings","m":"GET"}' }
+        - delay: 1s
+        - script.execute:
+            id: esybox_write
+            payload: !lambda 'return "{\"p\":\"/api/v1/getDUMInfo/" + id(esybox_serial) + "\",\"m\":\"GET\"}";'
+        - delay: 1s
+        - script.execute:
+            id: esybox_write
+            payload: !lambda 'return "{\"p\":\"/api/v1/configure/paramsDefinitionCompressed?doc=" + id(esy_style).state + "&version=0\",\"m\":\"GET\"}";'
+    on_disconnect:
+      then:
+        - lambda: 'id(pending_post_path) = ""; id(pending_post_body) = "";'
+
+interval:
+  - interval: 8s
+    startup_delay: 25s
+    then:
+      - if:
+          condition:
+            lambda: 'return id(dab_esybox).connected() && !id(esybox_serial).empty();'
+          then:
+            - script.execute:
+                id: esybox_write
+                payload: !lambda 'return "{\"p\":\"/api/v1/configure/getparams/" + id(esybox_serial) + "\",\"m\":\"GET\"}";'
+
+script:
+  - id: esybox_handle_response
+    mode: queued
+    parameters:
+      payload: string
+    then:
+      - lambda: |-
+          JsonDocument doc;
+          if (deserializeJson(doc, payload)) { ESP_LOGW("esybox", "bad response JSON"); return; }
+
+          // Big gzipped params definition: not needed here, just ACK so the stream continues.
+          if (doc["value"]["base64Payload"].is<JsonVariant>()) {
+            id(esybox_write).execute("{\"p\":\"/api/v1/ack\",\"m\":\"GET\"}");
+            return;
+          }
+          if (doc["serial"].is<const char*>()) {
+            id(esybox_serial) = doc["serial"].as<std::string>();
+            ESP_LOGI("esybox", "serial %s", id(esybox_serial).c_str());
+            return;
+          }
+
+          JsonObject d = doc["value"].is<JsonObject>() ? doc["value"].as<JsonObject>() : doc.as<JsonObject>();
+          // getparams/<serial> may nest values under the serial key
+          if (d[id(esybox_serial)].is<JsonObject>()) d = d[id(esybox_serial)].as<JsonObject>();
+
+          auto num = [&](const char *k, sensor::Sensor *s) {
+            if (d[k].is<float>() || d[k].is<int>()) s->publish_state(d[k].as<float>());
+          };
+          auto txt = [&](const char *k, text_sensor::TextSensor *s) {
+            if (!d[k].is<const char*>()) return;
+            std::string v = d[k].as<std::string>();
+            if (!v.empty() && v != "h" && v != "d") s->publish_state(v);
+          };
+
+          num("VP_PressureBar", id(esy_pressure));
+          num("VF_FlowLiter", id(esy_flow));
+          num("RS_RotatingSpeed", id(esy_speed));
+          num("PO_OutputPower", id(esy_power));
+          num("C1_PumpPhaseCurrent", id(esy_current));
+          num("SV_SupplyVoltage", id(esy_voltage));
+          num("TE_HeatsinkTemperatureC", id(esy_heatsink));
+          num("FCt_Total_Delivered_Flow_mc", id(esy_total_flow));
+          num("TotalEnergy", id(esy_total_energy));
+          num("PumpStatus", id(esy_pump_status));
+          num("LatestError", id(esy_latest_error));
+          num("StartNumber", id(esy_starts));
+          if (d["SP_SetpointPressureBar"].is<int>()) id(esy_setpoint).publish_state(d["SP_SetpointPressureBar"].as<int>() / 10.0f);
+
+          txt("ProductSerialNumber", id(esy_serial));
+          txt("LvVersion", id(esy_lv_version));
+          txt("HvVersion", id(esy_hv_version));
+          txt("style", id(esy_style));
+
+  # Command characteristic FF01: {"p":path,"m":GET|POST}
+  - id: esybox_write
+    mode: queued
+    parameters:
+      payload: string
+    then:
+      - ble_client.ble_write:
+          id: dab_esybox
+          service_uuid: "FF01"
+          characteristic_uuid: "FF01"
+          value: !lambda 'return std::vector<uint8_t>(payload.begin(), payload.end());'
+      - delay: 300ms
+
+  # Data characteristic FF02: POST body {"k":<token>,"b":"<json string>","c":true}
+  - id: esybox_write_data
+    mode: queued
+    parameters:
+      payload: string
+    then:
+      - ble_client.ble_write:
+          id: dab_esybox
+          service_uuid: "FF01"
+          characteristic_uuid: "FF02"
+          value: !lambda 'return std::vector<uint8_t>(payload.begin(), payload.end());'
+
+  # Set one pump parameter, e.g. name="SP_SetpointPressureBar", value=35 (raw units).
+  - id: esybox_set_param
+    mode: queued
+    parameters:
+      name: string
+      value: int
+    then:
+      - wait_until:
+          condition:
+            lambda: 'return id(pending_post_path).empty();'
+          timeout: 10s
+      - lambda: |-
+          JsonDocument body;
+          body[name] = value;
+          std::string s;
+          serializeJson(body, s);
+          id(pending_post_body) = s;
+          id(pending_post_path) = "/api/v1/configure/setparam/" + id(esybox_serial);
+      - script.execute:
+          id: esybox_write
+          payload: !lambda 'return "{\"p\":\"" + id(pending_post_path) + "\",\"m\":\"POST\"}";'
+      # Pump answers on FF01 with {"p":path,"k":token}; handled in the FF01 sensor below.
+      - delay: 10s
+      - lambda: |-
+          if (!id(pending_post_path).empty()) {
+            ESP_LOGW("esybox", "setparam got no token, dropped");
+            id(pending_post_path) = ""; id(pending_post_body) = "";
+          }
+
+text_sensor:
+  # FF01 notifications: POST handshake token
+  - platform: ble_client
+    ble_client_id: dab_esybox
+    id: ble_ff01
+    service_uuid: "FF01"
+    characteristic_uuid: "FF01"
+    internal: true
+    notify: true
+    on_notify:
+      then:
+        - lambda: |-
+            ESP_LOGD("esybox", "FF01: %s", x.c_str());
+            JsonDocument doc;
+            if (deserializeJson(doc, x)) return;
+            if (id(pending_post_path).empty() || !doc["k"].is<JsonVariant>()) return;
+            if (doc["p"].as<std::string>() != id(pending_post_path)) return;
+            JsonDocument out;
+            out["k"] = doc["k"];
+            out["b"] = id(pending_post_body);
+            out["c"] = true;
+            std::string s;
+            serializeJson(out, s);
+            ESP_LOGI("esybox", "POST body: %s", s.c_str());
+            id(pending_post_path) = ""; id(pending_post_body) = "";
+            id(esybox_write_data).execute(s);
+
+  # FF02 notifications: chunked responses {"k":n,"s":i,"b":slice} ... {"k":n,"c":true}
+  - platform: ble_client
+    ble_client_id: dab_esybox
+    id: ble_ff02
+    service_uuid: "FF01"
+    characteristic_uuid: "FF02"
+    internal: true
+    notify: true
+    on_notify:
+      then:
+        - lambda: |-
+            static uint32_t last_k = 0;
+            static int last_s = -1;
+            static std::string buffer;
+            JsonDocument doc;
+            if (deserializeJson(doc, x)) { ESP_LOGW("esybox", "bad FF02 frame"); return; }
+            uint32_t k = doc["k"] | 0;
+            if (doc["c"] | false) {
+              if (k == last_k && !buffer.empty()) {
+                std::string full;
+                full.swap(buffer);
+                last_s = -1;
+                id(esybox_handle_response).execute(full);
+              }
+              return;
+            }
+            if (!doc["s"].is<JsonVariant>() || !doc["b"].is<JsonVariant>()) return;
+            int s = doc["s"];
+            if (k != last_k) { buffer.clear(); last_k = k; last_s = -1; }
+            if (s != last_s + 1) { ESP_LOGW("esybox", "chunk gap k=%u s=%d", k, s); return; }
+            buffer += doc["b"].as<std::string>();
+            last_s = s;
+
+  - platform: template
+    name: "Serial Number"
+    id: esy_serial
+    entity_category: diagnostic
+  - platform: template
+    name: "LV Version"
+    id: esy_lv_version
+    entity_category: diagnostic
+  - platform: template
+    name: "HV Version"
+    id: esy_hv_version
+    entity_category: diagnostic
+  - platform: template
+    id: esy_style
+    internal: true
+
+sensor:
+  - { platform: template, name: "Pressure", id: esy_pressure, unit_of_measurement: bar, device_class: pressure, state_class: measurement, accuracy_decimals: 1, filters: [ multiply: 0.1 ] }
+  - { platform: template, name: "Flow", id: esy_flow, unit_of_measurement: L/min, state_class: measurement, accuracy_decimals: 1, icon: mdi:water-pump, filters: [ multiply: 0.1 ] }
+  - { platform: template, name: "Speed", id: esy_speed, unit_of_measurement: rpm, state_class: measurement, accuracy_decimals: 0 }
+  - { platform: template, name: "Power", id: esy_power, unit_of_measurement: W, device_class: power, state_class: measurement, accuracy_decimals: 0 }
+  - { platform: template, name: "Current", id: esy_current, unit_of_measurement: A, device_class: current, state_class: measurement, accuracy_decimals: 2 }
+  - { platform: template, name: "Voltage", id: esy_voltage, unit_of_measurement: V, device_class: voltage, state_class: measurement, accuracy_decimals: 0 }
+  - { platform: template, name: "Heatsink Temperature", id: esy_heatsink, unit_of_measurement: °C, device_class: temperature, state_class: measurement, accuracy_decimals: 1, filters: [ multiply: 0.1 ] }
+  - { platform: template, name: "Total Flow", id: esy_total_flow, unit_of_measurement: m³, device_class: water, state_class: total_increasing, accuracy_decimals: 3, filters: [ multiply: 0.001 ] }
+  - { platform: template, name: "Total Energy", id: esy_total_energy, unit_of_measurement: kWh, device_class: energy, state_class: total_increasing, accuracy_decimals: 1, filters: [ multiply: 0.1 ] }
+  - { platform: template, name: "Pump Status", id: esy_pump_status, accuracy_decimals: 0 }
+  - { platform: template, name: "Latest Error", id: esy_latest_error, accuracy_decimals: 0, icon: mdi:alert-circle }
+  - { platform: template, name: "Starts", id: esy_starts, state_class: total_increasing, accuracy_decimals: 0 }
+
+number:
+  # Raw unit is 0.1 bar (35 = 3.5 bar), same scale the pump reports.
+  - platform: template
+    name: "Setpoint Pressure"
+    id: esy_setpoint
+    unit_of_measurement: bar
+    device_class: pressure
+    min_value: 1.0
+    max_value: 6.0
+    step: 0.1
+    mode: box
+    optimistic: false
+    set_action:
+      - script.execute:
+          id: esybox_set_param
+          name: "SP_SetpointPressureBar"
+          value: !lambda 'return (int) lroundf(x * 10);'
+
+switch:
+  - platform: restart
+    name: "Restart"
+

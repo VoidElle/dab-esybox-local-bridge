@@ -1,0 +1,11 @@
+# Same bridge on a classic ESP-WROOM-32 DevKit (no PSRAM).
+# If it reboots during first connect (out of memory on the big params file),
+# the fix is to skip the paramsDefinitionCompressed request.
+packages:
+  base: !include dab-esybox.yaml
+
+esp32:
+  board: esp32dev
+  flash_size: 4MB
+
+psram: !remove
