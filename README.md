@@ -25,6 +25,18 @@ Every 8 s the bridge reads the full parameter set the pump exposes locally, the 
 
 Writes are confirmed by the pump in its next read, about 8 s later. Enum labels come from the pump's own parameter definition (`common/dab_esybox.h`, generated from version 35 for `esybox_40_80_maxiCPU`); codes it doesn't list, such as some error numbers, show as the raw number.
 
+## Compatibility
+
+Only one pump has been tested so far:
+
+| Pump | Product type | Model style | LV firmware | HV firmware | D+ firmware | Params definition | Status |
+|---|---|---|---|---|---|---|---|
+| Esybox (BLE name `esyboxV2-…`) | e.sybox 1.5 KW | `esybox_40_80_maxiCPU` | `4.7.20.0:2` | `1.51.0.0:4` | `1.0.18:7` | v35 | Reads OK, setpoint write OK, other writes untested |
+
+**Esybox Mini (V2/V3): untested.** It uses the same Bluetooth local mode (button held 5 s, BLE name `esyminiV2-…`), so the bridge may connect, but its parameter set differs from the Esybox. It shares most readings and controls (pressure, flow, power, speed, setpoint, Power Shower, Sleep Mode, this month's counters), but it lacks `RP_PressureFallToRestartBar`, `LatestError`, `SO_PumpRunSeconds`, last month's counters, the I/O functions (I1–I4, O1–O2), `AF_AntiFreeze` and `PR_RemotePressureSensor`. Those entities would stay `unknown`. Enum codes and writes are unverified.
+
+Other models or firmware versions may use different parameters or codes. If you try another one, please open an issue with the pump model, its firmware versions (the *LV Version*, *HV Version* and *D+ Version* entities) and what worked.
+
 ## Limitations (read this first)
 
 - **A physical button press is required.** The pump only accepts a local BLE connection after you hold its button for about 5 s, until the local-connection icon or blue LED appears. No remote way to trigger this is known; reboot, "Identify" and power-cycling don't work.
