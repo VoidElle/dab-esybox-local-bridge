@@ -1,0 +1,62 @@
+name: Compatibility report
+description: Tell us how the bridge works with your pump and firmware
+labels: [compatibility]
+body:
+  - type: markdown
+    attributes:
+      value: Thanks! Reports from other models and firmware versions help everyone.
+  - type: input
+    id: model
+    attributes:
+      label: Pump model
+      description: As shown in the "Product Type" entity, or on the pump label
+      placeholder: e.g. e.sybox 1.5 KW, Esybox Mini 3
+    validations:
+      required: true
+  - type: input
+    id: lv
+    attributes:
+      label: LV firmware
+      description: "\"LV Version\" entity, or VE page on the pump menu"
+      placeholder: e.g. 4.7.20.0:2
+    validations:
+      required: true
+  - type: input
+    id: hv
+    attributes:
+      label: HV firmware
+      placeholder: e.g. 1.51.0.0:4
+  - type: input
+    id: dplus
+    attributes:
+      label: D+ firmware
+      placeholder: e.g. 1.0.18:7
+  - type: input
+    id: chip
+    attributes:
+      label: ESP32 board
+      placeholder: e.g. ESP32-WROOM-32 DevKit, ESP32-C3 SuperMini
+    validations:
+      required: true
+  - type: dropdown
+    id: result
+    attributes:
+      label: Result
+      options:
+        - Everything works
+        - Reads work, some entities unknown
+        - Connects but no data
+        - Does not connect
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Details
+      description: Which entities stay unknown, which writes you tried, and anything odd.
+  - type: textarea
+    id: logs
+    attributes:
+      label: ESP32 logs
+      description: A few minutes of logs from connecting. Remove your Wi-Fi name and pump serial if present.
+      render: text

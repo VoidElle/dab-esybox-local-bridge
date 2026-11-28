@@ -10,6 +10,8 @@
   <br>
   <a href="docs/protocol.md"><img src="https://img.shields.io/badge/link-Bluetooth%20LE-0082FC?style=flat-square&logo=bluetooth&logoColor=white" alt="Bluetooth LE"></a>
   <a href="#why"><img src="https://img.shields.io/badge/cloud-not%20required-2ea44f?style=flat-square" alt="No cloud"></a>
+  <a href="https://github.com/VoidElle/dab-esybox-local-bridge/actions/workflows/compile.yml"><img src="https://img.shields.io/github/actions/workflow/status/VoidElle/dab-esybox-local-bridge/compile.yml?branch=main&style=flat-square&label=build" alt="build"></a>
+  <a href="https://github.com/VoidElle/dab-esybox-local-bridge/releases"><img src="https://img.shields.io/github/v/release/VoidElle/dab-esybox-local-bridge?style=flat-square&label=version" alt="version"></a>
   <a href="LICENSE"><img src="https://img.shields.io/github/license/VoidElle/dab-esybox-local-bridge?style=flat-square" alt="license"></a>
   <a href="https://github.com/VoidElle/dab-esybox-local-bridge/stargazers"><img src="https://img.shields.io/github/stars/VoidElle/dab-esybox-local-bridge?style=flat-square" alt="stars"></a>
   <a href="https://github.com/VoidElle/dab-esybox-local-bridge/commits/main"><img src="https://img.shields.io/github/last-commit/VoidElle/dab-esybox-local-bridge?style=flat-square" alt="last commit"></a>
@@ -36,7 +38,8 @@ Every 8 s the bridge reads the full parameter set the pump exposes locally, the 
 - **Sensors:** pressure, flow, speed, power, current, voltage, heatsink temperature, total/partial/monthly water and energy, starts, saving, power-on and run time, pump and system status, Power Shower and Sleep Mode pressure and remaining time.
 - **Controls:** pressure setpoint (SP), restart pressure drop (RP), pump enable/disable, Power Shower (on/off, boost, duration), Sleep Mode (on/off, reduction, start time, duration).
 - **Buttons:** identify, reset partial energy/flow counters, reset current fault, clear error history.
-- **Diagnostics:** firmware versions and status, latest error, installer settings (AE, AF, AY, IC, NC, I1–I4, O1–O2, GI, GP, LA, MS, OD, PR, RM, T2, TB, ET), stored Wi-Fi settings and memory info.
+- **Diagnostics:** firmware versions and status, latest error, installer settings (AE, AF, AY, IC, NC, I1–I4, O1–O2, GI, GP, LA, MS, OD, PR, RM, T2, TB, ET), stored Wi-Fi settings and memory info, error history with dates, latest error time.
+- **Link health:** a `Connected` sensor and the Bluetooth signal strength (RSSI). After 60 s without data from the pump, `Connected` turns off and all readings go `unknown`, so stale values never look current.
 
 Writes are confirmed by the pump in its next read, about 8 s later. Enum labels come from the pump's own parameter definition (`common/dab_esybox.h`, generated from version 35 for `esybox_40_80_maxiCPU`); codes it doesn't list, such as some error numbers, show as the raw number.
 
@@ -56,8 +59,8 @@ Other models or firmware versions may use different parameters or codes. If you 
 
 - **A physical button press is required.** The pump only accepts a local BLE connection after you hold its button for about 5 s, until the local-connection icon or blue LED appears. No remote way to trigger this is known; reboot, "Identify" and power-cycling don't work.
 - **The session must be kept alive.** The 8 s polling does this. The pump drops the session after about 20 minutes without requests.
-- **After a pump power loss, you press the button again.**
-- **Range.** BLE range is short, so keep the ESP32 within a few metres of the pump. Aim for an RSSI better than -75 dBm.
+- **After a pump power loss, you press the button again.** `Connected` turns off when that happens; see [Get notified when the link drops](#get-notified-when-the-link-drops).
+- **Range.** BLE range is short, so keep the ESP32 within a few metres of the pump. Aim for a *Bluetooth Signal* better than -75 dBm.
 - **Local mode turns the pump's Wi-Fi off.** While the bridge is connected the pump drops off the network and shows offline in the DAB app and cloud, so the cloud integration reports `unknown` until local mode ends. With Wi-Fi on, the pump exposes no open TCP ports, so BLE is the only local path for this model.
 
 ## Hardware
@@ -93,7 +96,27 @@ The shared logic lives in `common/dab-esybox.yaml`. The chip files only pick the
   - **In Home Assistant:** the *ESPHome Device Builder* add-on.
 - Home Assistant on the same network as the ESP32.
 
-### 2. Get the files
+### 2. Get the config
+
+**Option A: remote package (recommended).** No clone needed, and updates are a version bump. Create a folder with one file, `dab-esybox.yaml`:
+
+```yaml
+packages:
+  dab_esybox:
+    url: https://github.com/VoidElle/dab-esybox-local-bridge
+    ref: v1.0.0 # pin a release; see CHANGELOG.md
+    files: [common/dab-esybox.yaml]
+
+esp32:
+  variant: esp32 # esp32, esp32s3, esp32c2, esp32c3, esp32c5, esp32c6 or esp32c61
+  flash_size: 4MB
+  framework:
+    type: esp-idf
+```
+
+With the Home Assistant add-on, create a new device, choose *Skip*, and paste this as its configuration.
+
+**Option B: clone the repository.**
 
 ```bash
 git clone https://github.com/VoidElle/dab-esybox-local-bridge.git
@@ -103,7 +126,7 @@ git clone https://github.com/VoidElle/dab-esybox-local-bridge.git
 cd dab-esybox-local-bridge
 ```
 
-With the Home Assistant add-on, copy the `common/` folder and the file for your chip into `/config/esphome/` instead (for example with the File editor or Samba add-on). Keep `common/` next to the chip file.
+Then use the `dab-esybox-<chip>.yaml` file for your chip. With the add-on, copy the `common/` folder and that file into `/config/esphome/`, keeping `common/` next to it.
 
 ### 3. Create `secrets.yaml`
 
@@ -143,10 +166,10 @@ On the tested unit, the Bluetooth MAC was the pump's Wi-Fi MAC minus one. Put it
 
 ### 5. First flash over USB
 
-Connect the board and run, using the file for your chip:
+Connect the board and run (`dab-esybox.yaml` with option A, or the file for your chip with option B):
 
 ```bash
-esphome run dab-esybox-esp32.yaml
+esphome run dab-esybox.yaml
 ```
 
 Pick the serial port when asked. The first build takes several minutes. If the upload doesn't start, hold the board's **BOOT** button while it connects.
@@ -156,7 +179,7 @@ With the add-on: open the device, choose *Install → Plug into this computer*, 
 Later updates go over Wi-Fi, so the board can stay next to the pump:
 
 ```bash
-esphome run dab-esybox-esp32.yaml --device dab-esybox.local
+esphome run dab-esybox.yaml --device dab-esybox.local
 ```
 
 ### 6. Place the ESP32 and pair with the pump
@@ -173,6 +196,27 @@ Restarting or updating the ESP32 doesn't need a new button press. A power loss o
 ### 7. Add it to Home Assistant
 
 Home Assistant usually discovers the device on its own. If not, go to **Settings → Devices & services → Add integration → ESPHome**, and enter `dab-esybox.local` (or the ESP32's IP) and the `api_key`.
+
+### Get notified when the link drops
+
+The pump needs a button press after a power loss, and you won't notice otherwise. This Home Assistant automation sends a notification when the bridge has had no data for 10 minutes. Adjust the entity ID and the notify service to yours.
+
+```yaml
+alias: Esybox local link down
+triggers:
+  - trigger: state
+    entity_id: binary_sensor.dab_esybox_connected
+    to: "off"
+    for: "00:10:00"
+actions:
+  - action: notify.notify
+    data:
+      title: Esybox offline
+      message: >-
+        The ESP32 has lost the pump. If the pump lost power, hold its button
+        for 5 s to re-enable local mode.
+mode: single
+```
 
 ### Troubleshooting
 

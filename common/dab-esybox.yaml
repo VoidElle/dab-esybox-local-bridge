@@ -18,14 +18,7 @@ esphome:
     - dab_esybox.h # enum labels from the pump's params definition
 
 logger:
-  level: DEBUG
-  logs: # ~80 entities refresh every 8 s; keep their state logs quiet
-    sensor: INFO
-    text_sensor: INFO
-    select: INFO
-    switch: INFO
-    number: INFO
-    datetime: INFO
+  level: INFO # DEBUG shows every BLE frame and state update
 
 wifi:
   ssid: !secret wifi_ssid
@@ -54,6 +47,10 @@ globals:
     type: std::string
     restore_value: false
     initial_value: '""'
+  - id: last_data_ms # millis() of the last getparams response, 0 = none yet
+    type: uint32_t
+    restore_value: false
+    initial_value: '0'
   - id: sleep_start_s # SleepModeStartTime, seconds after midnight
     type: int
     restore_value: false
@@ -85,6 +82,18 @@ ble_client:
         - lambda: 'id(pending_post_path) = ""; id(pending_post_body) = "";'
 
 interval:
+  # No getparams for 60 s: mark the link down and clear readings, so stale values
+  # don't look current (e.g. the pump lost power and left local mode).
+  - interval: 10s
+    then:
+      - lambda: |-
+          bool fresh = id(last_data_ms) != 0 && millis() - id(last_data_ms) < 60000;
+          if (fresh || (id(esy_connected).has_state() && !id(esy_connected).state)) return;
+          id(esy_connected).publish_state(false);
+          for (auto *s : App.get_sensors())
+            if (s != id(esy_rssi)) s->publish_state(NAN);
+          id(esy_pump_status).publish_state("Not connected");
+          id(esy_system_status).publish_state("Not connected");
   - interval: 8s
     startup_delay: 25s
     then:
@@ -152,6 +161,9 @@ script:
             return;
           }
 
+          id(last_data_ms) = millis();
+          if (!id(esy_connected).state) id(esy_connected).publish_state(true);
+
           // Sensors
           num("VP_PressureBar", id(esy_pressure));
           num("VF_FlowLiter", id(esy_flow));
@@ -193,6 +205,22 @@ script:
 
           // Diagnostics
           lbl("LatestError", id(esy_latest_error));
+          // Error1 is the most recent; ErrorTimeN is a Unix timestamp.
+          if (d["ErrorTime1"].is<int>() && d["ErrorTime1"].as<int>() > 0)
+            id(esy_latest_error_time).publish_state(d["ErrorTime1"].as<int>());
+          std::string hist;
+          for (int i = 1; i <= 8; i++) {
+            int code = d["Error" + std::to_string(i)] | 0;
+            int64_t ts = d["ErrorTime" + std::to_string(i)] | 0;
+            if (code == 0) continue;
+            char when[24] = "";
+            time_t tt = (time_t) ts;
+            if (ts > 0) strftime(when, sizeof(when), " (%Y-%m-%d %H:%M)", gmtime(&tt));
+            std::string item = esybox::label("LatestError", code) + when;
+            if (hist.size() + item.size() + 2 > 255) break; // HA state limit
+            hist += (hist.empty() ? "" : "; ") + item;
+          }
+          id(esy_error_history).publish_state(hist.empty() ? "None" : hist);
           lbl("AE_AntiLock", id(esy_ae));
           lbl("AF_AntiFreeze", id(esy_af));
           lbl("AY_AntiCycling", id(esy_ay));
@@ -351,6 +379,7 @@ text_sensor:
   - { platform: template, name: "Wi-Fi ESSID", id: esy_essid, entity_category: diagnostic }
   - { platform: template, name: "Wi-Fi MAC", id: esy_mac_wlan, entity_category: diagnostic }
   - { platform: template, name: "Latest Error", id: esy_latest_error, entity_category: diagnostic }
+  - { platform: template, name: "Error History", id: esy_error_history, entity_category: diagnostic, icon: mdi:history }
   - { platform: template, name: "Anti Lock (AE)", id: esy_ae, entity_category: diagnostic }
   - { platform: template, name: "Anti Freeze (AF)", id: esy_af, entity_category: diagnostic }
   - { platform: template, name: "Anti Cycling (AY)", id: esy_ay, entity_category: diagnostic }
@@ -376,6 +405,14 @@ text_sensor:
   - { platform: template, id: esy_style, internal: true }
 
 sensor:
+  - platform: ble_client
+    type: rssi
+    ble_client_id: dab_esybox
+    name: "Bluetooth Signal"
+    id: esy_rssi
+    entity_category: diagnostic
+    update_interval: 60s
+  - { platform: template, name: "Latest Error Time", id: esy_latest_error_time, device_class: timestamp, entity_category: diagnostic }
   - { platform: template, name: "Pressure", id: esy_pressure, unit_of_measurement: bar, device_class: pressure, state_class: measurement, accuracy_decimals: 1, filters: [ multiply: 0.1 ] }
   - { platform: template, name: "Flow", id: esy_flow, unit_of_measurement: L/min, device_class: volume_flow_rate, state_class: measurement, accuracy_decimals: 1, filters: [ multiply: 0.1 ] }
   - { platform: template, name: "Speed", id: esy_speed, unit_of_measurement: rpm, state_class: measurement, accuracy_decimals: 0, icon: mdi:speedometer }
@@ -530,6 +567,13 @@ button:
     entity_category: diagnostic
     on_press:
       - script.execute: { id: esybox_set_param, name: "RF_EraseHistoricalFault", value: !lambda 'return 1;' }
+
+binary_sensor:
+  - platform: template
+    name: "Connected"
+    id: esy_connected
+    device_class: connectivity
+    entity_category: diagnostic
 
 switch:
   - platform: template
