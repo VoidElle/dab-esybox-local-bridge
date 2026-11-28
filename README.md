@@ -1,9 +1,6 @@
 <div align="center">
-  <img src="./assets/logo.png" alt="Logo" height="200">
-  <br>
-  <h1>DAB Esybox Local Bridge</h1>
-  <p><em>Control your DAB Esybox from Home Assistant over Bluetooth. No cloud, no maintenance outages.</em></p>
-  <br>
+  <img src="./assets/banner.png" alt="DAB Esybox Local Bridge: Home Assistant control over Bluetooth. No cloud, no maintenance outages." width="100%">
+  <br><br>
   <a href="https://esphome.io"><img src="https://img.shields.io/badge/ESPHome-2026.11-000000?style=flat-square&logo=esphome&logoColor=white" alt="ESPHome"></a>
   <a href="https://www.home-assistant.io"><img src="https://img.shields.io/badge/Home%20Assistant-native%20API-41BDF5?style=flat-square&logo=home-assistant&logoColor=white" alt="Home Assistant"></a>
   <a href="#hardware"><img src="https://img.shields.io/badge/ESP32-classic%20%7C%20S3%20%7C%20C2%20%7C%20C3%20%7C%20C5%20%7C%20C6%20%7C%20C61-E7352C?style=flat-square&logo=espressif&logoColor=white" alt="ESP32"></a>
