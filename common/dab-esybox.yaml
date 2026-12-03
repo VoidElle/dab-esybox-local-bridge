@@ -295,20 +295,37 @@ script:
             lambda: 'return id(pending_post_path).empty();'
           timeout: 10s
       - lambda: |-
+          // No pump session yet (e.g. right after boot): drop the write instead of
+          // sending it to a path without the serial.
+          if (id(esybox_serial).empty() || !id(dab_esybox).connected()) {
+            ESP_LOGW("esybox", "setparam %s skipped: pump not connected", name.c_str());
+            return;
+          }
           JsonDocument body;
           body[name] = value;
           std::string s;
           serializeJson(body, s);
           id(pending_post_body) = s;
           id(pending_post_path) = "/api/v1/configure/setparam/" + id(esybox_serial);
-      - script.execute:
-          id: esybox_write
-          payload: !lambda 'return "{\"p\":\"" + id(pending_post_path) + "\",\"m\":\"POST\"}";'
-      # Pump answers on FF01 with {"p":path,"k":token}; handled in the FF01 sensor below.
-      - delay: 10s
+      # Pump answers on FF01 with {"p":path,"k":token}; the FF01 sensor below sends the
+      # body and clears pending_post_path. The pump sometimes ignores a POST, so retry.
+      - repeat:
+          count: 3
+          then:
+            - if:
+                condition:
+                  lambda: 'return !id(pending_post_path).empty();'
+                then:
+                  - script.execute:
+                      id: esybox_write
+                      payload: !lambda 'return "{\"p\":\"" + id(pending_post_path) + "\",\"m\":\"POST\"}";'
+                  - wait_until:
+                      condition:
+                        lambda: 'return id(pending_post_path).empty();'
+                      timeout: 4s
       - lambda: |-
           if (!id(pending_post_path).empty()) {
-            ESP_LOGW("esybox", "setparam got no token, dropped");
+            ESP_LOGW("esybox", "setparam %s got no token after 3 tries, dropped", name.c_str());
             id(pending_post_path) = ""; id(pending_post_body) = "";
           }
 
@@ -581,6 +598,7 @@ switch:
     id: esy_sleep_mode
     icon: mdi:sleep
     optimistic: false
+    restore_mode: DISABLED # state comes from the pump; never write at boot
     turn_on_action:
       - script.execute: { id: esybox_set_param, name: "SleepModeEnable", value: !lambda 'return 1;' }
     turn_off_action:
@@ -590,6 +608,7 @@ switch:
     id: esy_power_shower
     icon: mdi:shower-head
     optimistic: false
+    restore_mode: DISABLED # state comes from the pump; never write at boot
     turn_on_action: # PowerShowerCommand: 1 = start, 2 = stop
       - script.execute: { id: esybox_set_param, name: "PowerShowerCommand", value: !lambda 'return 1;' }
     turn_off_action:

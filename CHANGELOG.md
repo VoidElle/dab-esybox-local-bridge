@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.0.1 - 2026-12-03
+
+- Fix: the ESP32 sent "stop Power Shower" and could switch Sleep Mode off every time it booted. Switches no longer write at boot, and writes are skipped until the pump session is up.
+- Fix: writes were sometimes lost when they collided with the 8 s poll (`SERVING_PREVIOUS_REQUEST`). They are now retried up to 3 times, and the write queue no longer waits a fixed 10 s per write.
+- Tested on the pump: Sleep Mode on/off, reduction, duration and start time.
+
 ## v1.0.0 - 2026-11-28
 
 First release.

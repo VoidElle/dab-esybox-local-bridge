@@ -122,6 +122,14 @@ The enum labels in `common/dab_esybox.h` were generated from version 35 of this 
 
 Values use the pump's raw units. For example, `SP_SetpointPressureBar` is in 0.1 bar, so `30` means 3.0 bar. The new value appears in the next `getparams` read.
 
+If the pump is still streaming a previous response (for example a `getparams` poll), it does not hand out a token and answers on `FF01` with an error instead:
+
+```json
+{"e": "SERVING_PREVIOUS_REQUEST", "p": "/api/v1/configure/setparam/<serial>"}
+```
+
+Send the POST request again after a short wait; the bridge retries up to 3 times, 4 s apart.
+
 Keep only one POST in flight at a time: the `FF01` acknowledgement carries just the path and token, so two pending writes to the same path can't be told apart. If no token arrives within a few seconds, drop the write and retry.
 
 ### Command parameters
