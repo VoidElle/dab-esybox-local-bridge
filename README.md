@@ -22,6 +22,9 @@ Local Bluetooth (BLE) bridge between a **DAB Esybox** pump and **Home Assistant*
 Esybox  <-- BLE -->  ESP32 (ESPHome)  <-- Wi-Fi / native API -->  Home Assistant
 ```
 
+> [!WARNING]
+> **Local BLE has no authentication.** Any client within BLE range can read and write while a session is open. There is no PIN and no encrypted pairing. The pump allows only one connection and advertises only after the button press, so the bridge holds the slot while connected. The real exposure is the ~20 min the pump stays open after the bridge drops. See [docs/protocol.md](docs/protocol.md).
+
 ## Why
 
 This project was inspired by [ankohanse/hass-dab-pumps](https://github.com/ankohanse/hass-dab-pumps), an excellent Home Assistant integration for DAB pumps via the H2D / DConnect cloud.
