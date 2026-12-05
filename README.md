@@ -23,7 +23,7 @@ Esybox  <-- BLE -->  ESP32 (ESPHome)  <-- Wi-Fi / native API -->  Home Assistant
 ```
 
 > [!WARNING]
-> **Local BLE has no authentication.** Any client within BLE range can read and write while a session is open. There is no PIN and no encrypted pairing. The pump allows only one connection and advertises only after the button press, so while the bridge is connected it holds the slot and no one else can join. If the bridge drops, the pump stays open for ~20 min and advertises again, leaving a window for another nearby client. Keep the bridge stable (good RSSI, reliable power) to minimise that window. See [docs/protocol.md](docs/protocol.md).
+> **The local BLE protocol has no authentication.** There is no PIN and no encrypted pairing: the only protection is that the pump accepts a single BLE connection. While the bridge is connected it holds that slot, so no other device can connect, read or write. If the bridge drops while local mode is active, the pump advertises again for up to ~20 min, and any nearby device can connect in that window without pressing the button. Keep the bridge stable (good RSSI, reliable power) to keep that window closed. See [docs/protocol.md](docs/protocol.md).
 
 ## Why
 
