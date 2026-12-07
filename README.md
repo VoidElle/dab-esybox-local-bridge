@@ -23,7 +23,14 @@ Esybox  <-- BLE -->  ESP32 (ESPHome)  <-- Wi-Fi / native API -->  Home Assistant
 ```
 
 > [!WARNING]
-> **The local BLE protocol has no authentication.** There is no PIN and no encrypted pairing: the only protection is that the pump accepts a single BLE connection. While the bridge is connected it holds that slot, so no other device can connect, read or write. If the bridge drops while local mode is active, the pump advertises again for up to ~20 min, and any nearby device can connect in that window without pressing the button. Keep the bridge stable (good RSSI, reliable power) to keep that window closed. See [docs/protocol.md](docs/protocol.md).
+> **The local BLE protocol has no authentication and no encryption.** There is no PIN and no pairing. Anyone within Bluetooth range can read the traffic with a cheap sniffer, and the pump obeys whoever holds its single connection.
+>
+> - **What can be read:** every reading, every 8 s, including live water flow, which shows when people are home; the serial number and the pump's Wi-Fi MAC and network name. The bridge also requests `configure/settings` at every connection. On a DConnect Box 2 that response holds the Wi-Fi password and the installation's name and address in clear. Not yet checked on the Esybox, tracked in [#1](https://github.com/VoidElle/dab-esybox-local-bridge/issues/1).
+> - **Reading is silent:** a sniffer can follow the connection while it is open, without disconnecting the bridge. Neither the bridge nor the pump can tell.
+> - **Writing:** while the bridge is connected, other devices can't connect normally, but that is not a protection. Public tools can jam the link or take over the connection, then send any command the bridge can.
+> - **Detection:** a takeover disconnects the bridge, so `Connected` turns off. That is the only visible sign; [set up a notification](#get-notified-when-the-link-drops). If it turns off while the pump still has power, power-cycle the pump to end local mode.
+>
+> How much this matters depends on who is within range: little in a detached house, more in a flat or near a street. See [Security](docs/protocol.md#security).
 
 ## Why
 

@@ -14,6 +14,46 @@ Observed while in local mode:
 - **A central can reconnect without a new button press.** After the ESP32 rebooted (OTA update), it reconnected and resumed reading straight away.
 - **A power loss on the pump ends local mode.** The button must be pressed again.
 
+## Security
+
+The link has no pairing, no bonding and no encryption. Requests and responses travel as plain JSON.
+
+### What an eavesdropper sees
+
+BLE connection parameters (access address, CRC init, hop interval, channel map) can be recovered from the air. A passive sniffer can therefore follow a connection that is already open, without waiting for a reconnect and without transmitting anything. Tools such as btlejack do this on cheap hardware.
+
+What the bridge's own traffic exposes:
+
+| Request | When | Exposes |
+|---|---|---|
+| `getmainserial` | at connect | serial number |
+| `configure/settings` | at connect | not yet checked on the Esybox, see below |
+| `getDUMInfo` | at connect | model and family |
+| `paramsDefinitionCompressed` | at connect | the model's generic parameter definition |
+| `configure/getparams` | every 8 s | see below |
+| `configure/setparam` | on writes | what was changed, and when |
+
+Every `getparams` poll includes:
+
+- **Identifiers:** `ProductSerialNumber` (also used in every request path), `MacWlan`, `ESSID` (the name of the home Wi-Fi network) and firmware versions.
+- **Usage:** live flow, pressure, power and pump starts. Together they show when water is used, which reveals when people are home, asleep or away. The Sleep Mode schedule adds a hint of when the household sleeps.
+- **Settings:** setpoints, I/O functions, error history. `PW_ModifyPassword` is most likely the PW parameter of the pump's display, the password that locks its menus (0 = none).
+
+On a DConnect Box 2, `configure/settings` returns the Wi-Fi SSID and password, the MAC address, the installer's name, and the installation's name and address in clear (see `documentation/local http endpoints.txt` in [ankohanse/hass-dab-pumps](https://github.com/ankohanse/hass-dab-pumps)). If the Esybox answers the same way over BLE, a sniffer that catches the connect sequence reads the Wi-Fi password. The bridge doesn't use this response; dropping the request is tracked in [#1](https://github.com/VoidElle/dab-esybox-local-bridge/issues/1). The H2D app sends it too, as well as `configure/wifi_connection` when Wi-Fi is set up in local mode.
+
+The bridge's own secrets (Wi-Fi password, API key, OTA password) never travel over BLE.
+
+### What an active attacker can do
+
+The pump accepts a single connection, from anyone, while local mode is active. Holding that connection only keeps out devices that connect normally:
+
+- **Jamming** the link makes the bridge time out. The pump advertises again, and the first central to connect gets the slot.
+- **Hijacking** takes over the open connection: the attacker silences the bridge and keeps the session alive with the pump. The pump never sees a disconnect.
+
+Either way the attacker can write any parameter the local session allows, including `PumpDisable`, the setpoint, and command parameters such as `FactoryDefault`.
+
+On the bridge side, both look like a lost link: `Connected` turns off. Powering the pump off and on ends local mode, which should also drop the attacker's connection.
+
 ## GATT layout
 
 | Role | UUID |
