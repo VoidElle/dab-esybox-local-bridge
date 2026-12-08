@@ -63,7 +63,7 @@ Either way the attacker can write any parameter the local session allows, includ
 
 Whoever holds the connection can also request `configure/settings` and read the Wi-Fi password, whether or not the bridge requests it.
 
-On the bridge side, both look like a lost link: `Connected` turns off. A power loss ends local mode and drops any connection, including the attacker's. The pump has an internal battery and keeps running for up to ~15 s after its power is cut, so local mode lasts that long too.
+On the bridge side, both look like a lost link. `Bluetooth Signal` goes `unknown` as soon as the link drops, but `Connected` turns off only after 60 s without data, so a takeover shorter than that leaves `Connected` on, and the bridge reconnects when the attacker lets go. A power loss ends local mode and drops any connection, including the attacker's. The pump has an internal battery and keeps running for up to ~15 s after its power is cut, so local mode lasts that long too.
 
 ## GATT layout
 
