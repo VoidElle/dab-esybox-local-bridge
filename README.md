@@ -147,8 +147,7 @@ Fill in:
 | Key | Value |
 |---|---|
 | `wifi_ssid`, `wifi_password` | Your 2.4 GHz Wi-Fi |
-| `api_key` | Output of `openssl rand -base64 32`. Home Assistant asks for it when adding the device. |
-| `ota_password` | Any password, used for later wireless updates |
+| `api_key` | Output of `openssl rand -base64 32`. Home Assistant asks for it when adding the device, and wireless updates are encrypted with it. |
 | `esybox_mac` | The pump's Bluetooth MAC, see the next step |
 
 With the add-on, put these keys in the add-on's own *Secrets* file instead.

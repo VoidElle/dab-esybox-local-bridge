@@ -50,7 +50,7 @@ Every `getparams` poll includes:
 
 A sniffer that catches the connect sequence therefore reads the home Wi-Fi password and the installation address. Up to v1.0.1 the bridge requested it at every connection; v1.0.2 doesn't ([#1](https://github.com/VoidElle/dab-esybox-local-bridge/issues/1)). The H2D app still sends it in local mode, as well as `configure/wifi_connection` when Wi-Fi is set up. A DConnect Box 2 answers the same endpoint the same way over HTTP (see `documentation/local http endpoints.txt` in [ankohanse/hass-dab-pumps](https://github.com/ankohanse/hass-dab-pumps)).
 
-The bridge's own secrets (Wi-Fi password, API key, OTA password) never travel over BLE.
+The bridge's own secrets (Wi-Fi password, API key) never travel over BLE.
 
 ### What an active attacker can do
 

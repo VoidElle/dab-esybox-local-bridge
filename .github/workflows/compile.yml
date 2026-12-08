@@ -26,7 +26,6 @@ jobs:
           wifi_ssid: "ci"
           wifi_password: "ci-password"
           api_key: "$(openssl rand -base64 32)"
-          ota_password: "ci"
           esybox_mac: "00:00:00:00:00:00"
           SECRETS
       - name: Compile ${{ matrix.chip }}
