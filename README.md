@@ -112,7 +112,7 @@ The shared logic lives in `common/dab-esybox.yaml`. The chip files only pick the
 packages:
   dab_esybox:
     url: https://github.com/VoidElle/dab-esybox-local-bridge
-    ref: v1.0.2 # pin a release; see CHANGELOG.md
+    ref: v1.0.2 # pin a release; see Releases on GitHub
     files: [common/dab-esybox.yaml]
 
 esp32:
