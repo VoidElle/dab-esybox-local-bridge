@@ -29,7 +29,7 @@ Esybox  <-- BLE -->  ESP32 (ESPHome)  <-- Wi-Fi / native API -->  Home Assistant
 > - **Reading is silent:** a sniffer can follow the connection while it is open, without disconnecting the bridge. Neither the bridge nor the pump can tell.
 > - **Taking over the connection:** while the bridge is connected, other devices can't connect normally, but that is not a protection. Public tools can jam the link or take over the connection. Whoever holds it can send any command the bridge can, and can request `configure/settings` to read the Wi-Fi password, whatever version the bridge runs.
 > - **Detection:** limited. `Connected` turns off only after 60 s without data from the pump, so a takeover that ends sooner doesn't change it: the bridge reconnects on its own. The only trace of a short drop is `Bluetooth Signal` going `unknown` for a moment while the bridge itself stays online. A weak signal does the same, so it is a hint, not proof. A reboot or OTA update of the bridge also drops the link, but then all its entities go `unavailable` first. A longer takeover turns `Connected` off; [set up a notification](#get-notified-when-the-link-drops).
-> - **Response:** a power loss ends local mode and drops any connection. The pump has an internal battery and stays on for up to ~15 s after its power is cut, so local mode lasts that long too. Afterwards the bridge stays offline until you press the pump's button again.
+> - **Response:** a power loss ends local mode and drops any connection. Put the pump on a smart plug and let Home Assistant cut its power as soon as the link drops ([example](#cut-power-when-the-link-drops)). The pump has an internal battery and stays on for up to ~15 s after its power is cut, so local mode, and an attacker's access to the Wi-Fi password, last that long too. Afterwards the bridge stays offline until you press the pump's button again.
 >
 > How much this matters depends on who is within range: little in a detached house, more in a flat or near a street. See [Security](docs/protocol.md#security).
 
@@ -223,6 +223,60 @@ actions:
       message: >-
         The ESP32 has lost the pump. If the pump lost power, hold its button
         for 5 s to re-enable local mode.
+mode: single
+```
+
+### Tell a dropped link from a bridge restart
+
+Two entities show what happened to the link:
+
+| What you see | What happened |
+|---|---|
+| `Bluetooth Signal` goes `unknown`; the other entities stay available | The Bluetooth link to the pump dropped while the bridge stayed online: weak signal, the pump lost power, or someone took over the connection |
+| Every entity goes `unavailable`, then comes back | The bridge restarted (OTA update, reboot, power loss), or its connection to Home Assistant dropped for a moment |
+| `Connected` turns `off` | No data from the pump for 60 s. A drop shorter than that leaves `Connected` on, because the bridge reconnects on its own |
+
+`Bluetooth Signal` reacts within a second, `Connected` only after 60 s.
+
+### Cut power when the link drops
+
+A power loss ends local mode and drops any connection, including an attacker's. With the pump on a smart plug, this automation turns the plug off as soon as `Bluetooth Signal` goes `unknown` while the bridge stays online, waits a minute, and turns it back on. Updates and restarts of the bridge don't trigger it: the trigger ignores changes coming from `unavailable`, and after 5 s it checks that the bridge hasn't gone `unavailable`. The minute off covers the pump's internal battery, which keeps it running for up to ~15 s.
+
+Before you enable it:
+
+- **Fix the signal first.** Any drop triggers it, including one caused by a weak signal, and afterwards the bridge stays offline until you hold the pump's button for 5 s. Keep `Bluetooth Signal` better than -75 dBm and check its history for `unknown` periods.
+- The pump gives no pressure while the plug is off. Use a plug rated for the pump's power (the e.sybox draws up to 1.5 kW).
+- It doesn't react while the bridge itself is offline.
+
+Adjust the entity IDs and the notify service to yours.
+
+```yaml
+alias: Esybox link dropped, cut power
+triggers:
+  - trigger: state
+    entity_id: sensor.dab_esybox_bluetooth_signal
+    to: "unknown"
+    not_from: ["unavailable", "unknown"]
+actions:
+  - delay: "00:00:05"
+  - condition: not
+    conditions:
+      - condition: state
+        entity_id: sensor.dab_esybox_bluetooth_signal
+        state: "unavailable"
+  - action: switch.turn_off
+    target:
+      entity_id: switch.esybox_plug
+  - delay: "00:01:00"
+  - action: switch.turn_on
+    target:
+      entity_id: switch.esybox_plug
+  - action: notify.notify
+    data:
+      title: Esybox power-cycled
+      message: >-
+        The Bluetooth link to the pump dropped, so the pump was power-cycled
+        to end local mode. Hold its button for 5 s to reconnect the bridge.
 mode: single
 ```
 
