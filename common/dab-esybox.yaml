@@ -64,11 +64,10 @@ ble_client:
     auto_connect: true
     on_connect:
       then:
-        # Same order as the H2D app; the pump is picky about sequence.
+        # Same order as the H2D app, minus configure/settings: its response holds the
+        # Wi-Fi password in clear and the bridge doesn't need it (see #1).
         - delay: 2s
         - script.execute: { id: esybox_write, payload: '{"p":"/api/v1/getmainserial","m":"GET"}' }
-        - delay: 1s
-        - script.execute: { id: esybox_write, payload: '{"p":"/api/v1/configure/settings","m":"GET"}' }
         - delay: 1s
         - script.execute:
             id: esybox_write

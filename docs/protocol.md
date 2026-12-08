@@ -27,7 +27,7 @@ What the bridge's own traffic exposes:
 | Request | When | Exposes |
 |---|---|---|
 | `getmainserial` | at connect | serial number |
-| `configure/settings` | at connect | not yet checked on the Esybox, see below |
+| `configure/settings` | at connect, up to v1.0.1 | Wi-Fi password and installation details, see below |
 | `getDUMInfo` | at connect | model and family |
 | `paramsDefinitionCompressed` | at connect | the model's generic parameter definition |
 | `configure/getparams` | every 8 s | see below |
@@ -39,7 +39,16 @@ Every `getparams` poll includes:
 - **Usage:** live flow, pressure, power and pump starts. Together they show when water is used, which reveals when people are home, asleep or away. The Sleep Mode schedule adds a hint of when the household sleeps.
 - **Settings:** setpoints, I/O functions, error history. `PW_ModifyPassword` is most likely the PW parameter of the pump's display, the password that locks its menus (0 = none).
 
-On a DConnect Box 2, `configure/settings` returns the Wi-Fi SSID and password, the MAC address, the installer's name, and the installation's name and address in clear (see `documentation/local http endpoints.txt` in [ankohanse/hass-dab-pumps](https://github.com/ankohanse/hass-dab-pumps)). If the Esybox answers the same way over BLE, a sniffer that catches the connect sequence reads the Wi-Fi password. The bridge doesn't use this response; dropping the request is tracked in [#1](https://github.com/VoidElle/dab-esybox-local-bridge/issues/1). The H2D app sends it too, as well as `configure/wifi_connection` when Wi-Fi is set up in local mode.
+`configure/settings` returns, in clear, on the Esybox (LV `4.7.20.0:2`):
+
+```json
+{"res": "OK", "value": {"dsyncEnable": "true", "name": "esyboxV2-<suffix>", "country": "IT", "language": "IT",
+  "isFirstConfigDone": "true", "installationName": "<name>", "installationDescription": "",
+  "installationAddress": "<street address>", "wifiConfigDone": true,
+  "wifissid": "<ssid>", "wifipassword": "<password>"}}
+```
+
+A sniffer that catches the connect sequence therefore reads the home Wi-Fi password and the installation address. Up to v1.0.1 the bridge requested it at every connection; v1.0.2 doesn't ([#1](https://github.com/VoidElle/dab-esybox-local-bridge/issues/1)). The H2D app still sends it in local mode, as well as `configure/wifi_connection` when Wi-Fi is set up. A DConnect Box 2 answers the same endpoint the same way over HTTP (see `documentation/local http endpoints.txt` in [ankohanse/hass-dab-pumps](https://github.com/ankohanse/hass-dab-pumps)).
 
 The bridge's own secrets (Wi-Fi password, API key, OTA password) never travel over BLE.
 
@@ -52,7 +61,9 @@ The pump accepts a single connection, from anyone, while local mode is active. H
 
 Either way the attacker can write any parameter the local session allows, including `PumpDisable`, the setpoint, and command parameters such as `FactoryDefault`.
 
-On the bridge side, both look like a lost link: `Connected` turns off. Powering the pump off and on ends local mode, which should also drop the attacker's connection.
+Whoever holds the connection can also request `configure/settings` and read the Wi-Fi password, whether or not the bridge requests it.
+
+On the bridge side, both look like a lost link: `Connected` turns off. A power loss ends local mode and drops any connection, including the attacker's. The pump has an internal battery and keeps running for up to ~15 s after its power is cut, so local mode lasts that long too. The README has a Home Assistant automation that does this with a smart plug.
 
 ## GATT layout
 
@@ -194,13 +205,15 @@ The local session accepted a write to `SP_SetpointPressureBar`, which needs the 
 
 ## Connect sequence
 
-This is the same order the app uses. The pump is sensitive to the sequence.
+The H2D app uses this order:
 
 1. `GET /api/v1/getmainserial` returns `{"serial": "..."}`
-2. `GET /api/v1/configure/settings`
+2. `GET /api/v1/configure/settings` (exposes the Wi-Fi password, see [Security](#security))
 3. `GET /api/v1/getDUMInfo/<serial>` returns `style`, `family`, …
 4. `GET /api/v1/configure/paramsDefinitionCompressed?doc=<style>&version=0`, then ACK
 5. Every 8 s: `GET /api/v1/configure/getparams/<serial>`
+
+Since v1.0.2 the bridge skips step 2. Not every step is required: the pump has served `getparams` without step 2, and also when step 4 was refused with `SERVING_PREVIOUS_REQUEST` because a poll got there first.
 
 
 ## Known endpoints

@@ -25,10 +25,11 @@ Esybox  <-- BLE -->  ESP32 (ESPHome)  <-- Wi-Fi / native API -->  Home Assistant
 > [!WARNING]
 > **The local BLE protocol has no authentication and no encryption.** There is no PIN and no pairing. Anyone within Bluetooth range can read the traffic with a cheap sniffer, and the pump obeys whoever holds its single connection.
 >
-> - **What can be read:** every reading, every 8 s, including live water flow, which shows when people are home; the serial number and the pump's Wi-Fi MAC and network name. The bridge also requests `configure/settings` at every connection. On a DConnect Box 2 that response holds the Wi-Fi password and the installation's name and address in clear. Not yet checked on the Esybox, tracked in [#1](https://github.com/VoidElle/dab-esybox-local-bridge/issues/1).
+> - **What can be read:** every reading, every 8 s, including live water flow, which shows when people are home; the serial number and the pump's Wi-Fi MAC and network name. Up to v1.0.1 the bridge also requested `configure/settings` at every connection, and on the Esybox that response holds the **Wi-Fi password** and the installation's name and address in clear. v1.0.2 no longer requests it: update, and if you ran an older version consider changing your Wi-Fi password ([#1](https://github.com/VoidElle/dab-esybox-local-bridge/issues/1)). The H2D app still requests it in local mode.
 > - **Reading is silent:** a sniffer can follow the connection while it is open, without disconnecting the bridge. Neither the bridge nor the pump can tell.
-> - **Writing:** while the bridge is connected, other devices can't connect normally, but that is not a protection. Public tools can jam the link or take over the connection, then send any command the bridge can.
-> - **Detection:** a takeover disconnects the bridge, so `Connected` turns off. That is the only visible sign; [set up a notification](#get-notified-when-the-link-drops). If it turns off while the pump still has power, power-cycle the pump to end local mode.
+> - **Taking over the connection:** while the bridge is connected, other devices can't connect normally, but that is not a protection. Public tools can jam the link or take over the connection. Whoever holds it can send any command the bridge can, and can request `configure/settings` to read the Wi-Fi password, whatever version the bridge runs.
+> - **Detection:** a takeover disconnects the bridge, so `Connected` turns off. That is the only visible sign; [set up a notification](#get-notified-when-the-link-drops).
+> - **Response:** a power loss ends local mode, so put the pump on a smart plug and let Home Assistant power-cycle it when the link drops ([example](#cut-power-when-the-link-drops)). The pump has an internal battery and stays on for up to ~15 s after the plug turns off, and an attacker can still read the Wi-Fi password in that time. Keep the plug off for at least a minute. Afterwards the bridge stays offline until you press the pump's button again.
 >
 > How much this matters depends on who is within range: little in a detached house, more in a flat or near a street. See [Security](docs/protocol.md#security).
 
@@ -111,7 +112,7 @@ The shared logic lives in `common/dab-esybox.yaml`. The chip files only pick the
 packages:
   dab_esybox:
     url: https://github.com/VoidElle/dab-esybox-local-bridge
-    ref: v1.0.1 # pin a release; see CHANGELOG.md
+    ref: v1.0.2 # pin a release; see CHANGELOG.md
     files: [common/dab-esybox.yaml]
 
 esp32:
@@ -222,6 +223,40 @@ actions:
       message: >-
         The ESP32 has lost the pump. If the pump lost power, hold its button
         for 5 s to re-enable local mode.
+mode: single
+```
+
+### Cut power when the link drops
+
+A power loss ends local mode, which closes the window an attacker would use (see the warning at the top). With the pump on a smart plug, this automation turns the plug off when the bridge has lost the pump, waits a minute, and turns it back on. The minute covers the pump's internal battery, which keeps it running for up to ~15 s after the power goes.
+
+Use a plug rated for the pump's power (the e.sybox draws up to 1.5 kW). The pump gives no pressure while it is off. The bridge then stays offline until you hold the pump's button for 5 s: it trades availability for security, and a weak signal that drops the link will trigger it too. The `unavailable` trigger covers the ESP32 itself going offline; its 2 minutes leave room for OTA updates. Adjust the entity IDs and the notify service to yours.
+
+```yaml
+alias: Esybox link lost, cut power
+triggers:
+  - trigger: state
+    entity_id: binary_sensor.dab_esybox_connected
+    to: "off"
+    for: "00:01:00"
+  - trigger: state
+    entity_id: binary_sensor.dab_esybox_connected
+    to: "unavailable"
+    for: "00:02:00"
+actions:
+  - action: switch.turn_off
+    target:
+      entity_id: switch.esybox_plug
+  - delay: "00:01:00"
+  - action: switch.turn_on
+    target:
+      entity_id: switch.esybox_plug
+  - action: notify.notify
+    data:
+      title: Esybox power-cycled
+      message: >-
+        The bridge lost the pump, so the pump was power-cycled to end local
+        mode. Hold its button for 5 s to reconnect the bridge.
 mode: single
 ```
 
