@@ -240,7 +240,7 @@ Two entities show what happened to the link:
 
 ### Cut power when the link drops
 
-A power loss ends local mode and drops any connection, including an attacker's. With the pump on a smart plug, this automation turns the plug off as soon as `Bluetooth Signal` goes `unknown` while the bridge stays online, waits a minute, and turns it back on. Updates and restarts of the bridge don't trigger it: the trigger ignores changes coming from `unavailable`, and after 5 s it checks that the bridge hasn't gone `unavailable`. The minute off covers the pump's internal battery, which keeps it running for up to ~15 s.
+A power loss ends local mode and drops any connection, including an attacker's. With the pump on a smart plug, this automation turns the plug off as soon as `Bluetooth Signal` goes `unknown` while the bridge stays online, waits a minute, and turns it back on. It acts immediately, because an attacker needs only a few seconds to read the Wi-Fi password. It ignores changes coming from `unavailable`, so a short drop of the bridge's connection to Home Assistant doesn't trigger it, but an OTA update or a reboot of the bridge can: disable the automation before updating. The minute off covers the pump's internal battery, which keeps it running for up to ~15 s.
 
 Before you enable it:
 
@@ -258,12 +258,6 @@ triggers:
     to: "unknown"
     not_from: ["unavailable", "unknown"]
 actions:
-  - delay: "00:00:05"
-  - condition: not
-    conditions:
-      - condition: state
-        entity_id: sensor.dab_esybox_bluetooth_signal
-        state: "unavailable"
   - action: switch.turn_off
     target:
       entity_id: switch.esybox_plug
