@@ -63,7 +63,7 @@ Either way the attacker can write any parameter the local session allows, includ
 
 Whoever holds the connection can also request `configure/settings` and read the Wi-Fi password, whether or not the bridge requests it.
 
-On the bridge side, both look like a lost link: `Connected` turns off. A power loss ends local mode and drops any connection, including the attacker's. The pump has an internal battery and keeps running for up to ~15 s after its power is cut, so local mode lasts that long too. The README has a Home Assistant automation that does this with a smart plug.
+On the bridge side, both look like a lost link: `Connected` turns off. A power loss ends local mode and drops any connection, including the attacker's. The pump has an internal battery and keeps running for up to ~15 s after its power is cut, so local mode lasts that long too.
 
 ## GATT layout
 
