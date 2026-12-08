@@ -205,6 +205,22 @@ Restarting or updating the ESP32 doesn't need a new button press. A power loss o
 
 Home Assistant usually discovers the device on its own. If not, go to **Settings → Devices & services → Add integration → ESPHome**, and enter `dab-esybox.local` (or the ESP32's IP) and the `api_key`.
 
+## Monitoring the link
+
+These Home Assistant examples watch the Bluetooth link between the bridge and the pump.
+
+### Tell a dropped link from a bridge restart
+
+Two entities show what happened to the link:
+
+| What you see | What happened |
+|---|---|
+| `Bluetooth Signal` goes `unknown`; the other entities stay available | The Bluetooth link to the pump dropped while the bridge stayed online: weak signal, the pump lost power, or someone took over the connection |
+| Every entity goes `unavailable`, then comes back | The bridge restarted (OTA update, reboot, power loss), or its connection to Home Assistant dropped for a moment |
+| `Connected` turns `off` | No data from the pump for 60 s. A drop shorter than that leaves `Connected` on, because the bridge reconnects on its own |
+
+`Bluetooth Signal` reacts within a second, `Connected` only after 60 s.
+
 ### Get notified when the link drops
 
 The pump needs a button press after a power loss, and you won't notice otherwise. This Home Assistant automation sends a notification when the bridge has had no data for 10 minutes. Adjust the entity ID and the notify service to yours.
@@ -225,18 +241,6 @@ actions:
         for 5 s to re-enable local mode.
 mode: single
 ```
-
-### Tell a dropped link from a bridge restart
-
-Two entities show what happened to the link:
-
-| What you see | What happened |
-|---|---|
-| `Bluetooth Signal` goes `unknown`; the other entities stay available | The Bluetooth link to the pump dropped while the bridge stayed online: weak signal, the pump lost power, or someone took over the connection |
-| Every entity goes `unavailable`, then comes back | The bridge restarted (OTA update, reboot, power loss), or its connection to Home Assistant dropped for a moment |
-| `Connected` turns `off` | No data from the pump for 60 s. A drop shorter than that leaves `Connected` on, because the bridge reconnects on its own |
-
-`Bluetooth Signal` reacts within a second, `Connected` only after 60 s.
 
 ### Cut power when the link drops
 
@@ -274,7 +278,7 @@ actions:
 mode: single
 ```
 
-### Troubleshooting
+## Troubleshooting
 
 | Symptom | Fix |
 |---|---|
