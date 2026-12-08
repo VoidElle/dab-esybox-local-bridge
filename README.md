@@ -230,7 +230,7 @@ mode: single
 
 A power loss ends local mode, which closes the window an attacker would use (see the warning at the top). With the pump on a smart plug, this automation turns the plug off when the bridge has lost the pump, waits a minute, and turns it back on. The minute covers the pump's internal battery, which keeps it running for up to ~15 s after the power goes.
 
-Use a plug rated for the pump's power (the e.sybox draws up to 1.5 kW). The pump gives no pressure while it is off. The bridge then stays offline until you hold the pump's button for 5 s: it trades availability for security, and a weak signal that drops the link will trigger it too. The `unavailable` trigger covers the ESP32 itself going offline; its 2 minutes leave room for OTA updates. Adjust the entity IDs and the notify service to yours.
+Use a plug rated for the pump's power (the e.sybox draws up to 1.5 kW). The pump gives no pressure while it is off. The bridge then stays offline until you hold the pump's button for 5 s: it trades availability for security, and a weak signal that drops the link will trigger it too. `Connected` turns off 60 s after the last data from the pump. The `unavailable` trigger covers the ESP32 itself going offline, so a reboot, an OTA update or a Wi-Fi drop of the ESP32 also power-cycles the pump: disable the automation before updating. Adjust the entity IDs and the notify service to yours.
 
 ```yaml
 alias: Esybox link lost, cut power
@@ -238,11 +238,11 @@ triggers:
   - trigger: state
     entity_id: binary_sensor.dab_esybox_connected
     to: "off"
-    for: "00:01:00"
+    for: "00:00:01"
   - trigger: state
     entity_id: binary_sensor.dab_esybox_connected
     to: "unavailable"
-    for: "00:02:00"
+    for: "00:00:01"
 actions:
   - action: switch.turn_off
     target:
